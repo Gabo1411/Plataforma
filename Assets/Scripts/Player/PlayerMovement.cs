@@ -10,8 +10,10 @@ public class PlayerMovement : MonoBehaviour
     public bool CanMove { get; set; } = true;
 
     // Propiedades de solo lectura para otros sistemas (partículas, audio, etc.)
-    public bool IsGrounded => _controller != null && _controller.isGrounded;
+    public bool IsGrounded => _isGrounded;
     public bool IsDashing => _isDashing;
+    /// <summary>True mientras la gravedad está invertida (el jugador "camina" por el techo).</summary>
+    public bool IsGravityInverted => _gravityInverted;
     public float HorizontalSpeed => _controller != null ?
         new Vector3(_controller.velocity.x, 0f, _controller.velocity.z).magnitude : 0f;
 
@@ -41,6 +43,14 @@ public class PlayerMovement : MonoBehaviour
     [Header("Physics")]
     public float gravityMultiplier = 1.5f; // Para caer más rápido que al subir
 
+    [Header("Poder: Gravedad Invertida")]
+    [Tooltip("Tiempo mínimo entre cambios de gravedad (segundos).")]
+    public float gravityFlipCooldown = 0.5f;
+    [Tooltip("Velocidad con la que el personaje gira al invertir la gravedad.")]
+    public float flipRotationSpeed = 10f;
+    [Tooltip("Altura máxima sobre la posición inicial con gravedad invertida. Si se supera (cayendo al cielo), pierde una vida.")]
+    public float ceilingLimit = 30f;
+
     private CharacterController _controller;
     private PlayerInputManager _input;
     private Transform _mainCamera;
@@ -60,10 +70,23 @@ public class PlayerMovement : MonoBehaviour
     private bool _isKnockedBack;
     private float _knockbackTimer;
 
+    // Estado de gravedad invertida
+    private bool _gravityInverted;
+    private bool _isGrounded;
+    private float _flipCooldownTimer;
+    private float _startY;
+    private PlayerHealth _health;
+
+    // +1 gravedad normal (hacia abajo), -1 invertida (hacia arriba)
+    private float GravitySign => _gravityInverted ? -1f : 1f;
+    private Vector3 UpDirection => _gravityInverted ? Vector3.down : Vector3.up;
+
     void Start()
     {
         _controller = GetComponent<CharacterController>();
         _input = GetComponent<PlayerInputManager>();
+        _health = GetComponent<PlayerHealth>();
+        _startY = transform.position.y;
         
         if (Camera.main != null)
             _mainCamera = Camera.main.transform;
@@ -78,6 +101,7 @@ public class PlayerMovement : MonoBehaviour
 
     void Update()
     {
+        HandleGravityPower();
         HandleGravity();
 
         if (_isKnockedBack)
@@ -105,7 +129,63 @@ public class PlayerMovement : MonoBehaviour
         }
         
         // Mover el personaje utilizando la velocidad acumulada
-        _controller.Move(_velocity * Time.deltaTime);
+        CollisionFlags flags = _controller.Move(_velocity * Time.deltaTime);
+
+        // "Suelo" = contacto por abajo con gravedad normal, o por arriba con gravedad invertida
+        _isGrounded = _gravityInverted
+            ? (flags & CollisionFlags.Above) != 0
+            : (flags & CollisionFlags.Below) != 0;
+
+        AlignToGravity();
+        CheckCeilingLimit();
+    }
+
+    // ============================================================
+    // PODER: GRAVEDAD INVERTIDA
+    // ============================================================
+
+    private void HandleGravityPower()
+    {
+        if (_flipCooldownTimer > 0f)
+            _flipCooldownTimer -= Time.deltaTime;
+
+        if (!_input.GravityPowerInputDown) return;
+        if (_flipCooldownTimer > 0f || !CanMove || _isKnockedBack) return;
+        if (GameManager.Instance == null || !GameManager.Instance.PowerUnlocked) return;
+
+        SetGravityInverted(!_gravityInverted);
+    }
+
+    private void SetGravityInverted(bool inverted)
+    {
+        _gravityInverted = inverted;
+        _flipCooldownTimer = gravityFlipCooldown;
+        _isGrounded = false;
+        // Quitar la velocidad vertical previa para que el cambio sea limpio
+        _velocity.y = 0f;
+        _isDashing = false;
+    }
+
+    /// <summary>Gira el personaje (rolido) para que su "arriba" apunte contra la gravedad.</summary>
+    private void AlignToGravity()
+    {
+        Vector3 flatForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (flatForward.sqrMagnitude < 0.0001f) return;
+
+        Quaternion target = Quaternion.LookRotation(flatForward.normalized, UpDirection);
+        transform.rotation = Quaternion.Slerp(transform.rotation, target, Time.deltaTime * flipRotationSpeed);
+    }
+
+    /// <summary>Con gravedad invertida, evita caer al cielo infinitamente.</summary>
+    private void CheckCeilingLimit()
+    {
+        if (!_gravityInverted) return;
+        if (transform.position.y <= _startY + ceilingLimit) return;
+
+        _gravityInverted = false;
+        _velocity.y = 0f;
+        if (_health != null)
+            _health.TakeLavaHit();
     }
 
     private void HandleMovement()
@@ -126,7 +206,7 @@ public class PlayerMovement : MonoBehaviour
             targetDirection = camForward * input.y + camRight * input.x;
         }
 
-        if (_controller.isGrounded)
+        if (_isGrounded)
         {
             if (targetDirection.magnitude > 0.1f)
             {
@@ -137,7 +217,7 @@ public class PlayerMovement : MonoBehaviour
                 _velocity.z = newHorizontalVel.z;
 
                 // Rotar hacia la dirección de movimiento
-                Quaternion targetRotation = Quaternion.LookRotation(targetDirection);
+                Quaternion targetRotation = Quaternion.LookRotation(targetDirection, UpDirection);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * rotationSpeed);
             }
             else
@@ -160,7 +240,7 @@ public class PlayerMovement : MonoBehaviour
                 _velocity.x = newHorizontalVel.x;
                 _velocity.z = newHorizontalVel.z;
 
-                Quaternion targetRotation = Quaternion.LookRotation(targetDirection);
+                Quaternion targetRotation = Quaternion.LookRotation(targetDirection, UpDirection);
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * (rotationSpeed * 0.5f));
             }
         }
@@ -204,34 +284,40 @@ public class PlayerMovement : MonoBehaviour
 
     private void HandleJumping()
     {
-        if (_controller.isGrounded)
+        // Con gravedad invertida, "arriba" (para el jugador) es hacia abajo en el mundo
+        float sign = GravitySign;
+
+        if (_isGrounded)
         {
             if (_input.JumpInputDown)
             {
                 // Salto Normal
-                _velocity.y = _maxJumpVelocity;
+                _velocity.y = _maxJumpVelocity * sign;
             }
         }
         else
         {
             // Variable jump height: Si soltamos el botón antes de llegar al punto más alto
-            if (_input.JumpInputUp && _velocity.y > _minJumpVelocity)
+            if (_input.JumpInputUp && _velocity.y * sign > _minJumpVelocity)
             {
-                _velocity.y = _minJumpVelocity;
+                _velocity.y = _minJumpVelocity * sign;
             }
         }
     }
 
     private void HandleGravity()
     {
-        if (_controller.isGrounded && _velocity.y < 0)
+        // sign = +1 normal, -1 invertida. _velocity.y * sign < 0 significa "cayendo".
+        float sign = GravitySign;
+
+        if (_isGrounded && _velocity.y * sign < 0)
         {
-            _velocity.y = -2f; // Pequeña fuerza constante para pegarse al suelo en bajadas
+            _velocity.y = -2f * sign; // Pequeña fuerza constante para pegarse al suelo (o al techo)
         }
 
         // Multiplicador de gravedad al caer para un game feel menos "flotante"
-        float gravityMultiplierThisFrame = (_velocity.y < 0) ? gravityMultiplier : 1f;
-        _velocity.y += _gravity * gravityMultiplierThisFrame * Time.deltaTime;
+        float gravityMultiplierThisFrame = (_velocity.y * sign < 0) ? gravityMultiplier : 1f;
+        _velocity.y += _gravity * sign * gravityMultiplierThisFrame * Time.deltaTime;
     }
 
     // ============================================================
@@ -244,7 +330,7 @@ public class PlayerMovement : MonoBehaviour
     public void ApplyKnockback(Vector3 direction, float force, float upForce)
     {
         _velocity = direction * force;
-        _velocity.y = upForce;
+        _velocity.y = upForce * GravitySign;
         _isKnockedBack = true;
         _knockbackTimer = knockbackDuration;
         _isDashing = false; // Cancelar dash si estaba en uno
@@ -259,6 +345,11 @@ public class PlayerMovement : MonoBehaviour
         _isKnockedBack = false;
         _knockbackTimer = 0f;
         _isDashing = false;
+
+        // Al reaparecer, la gravedad vuelve a la normalidad
+        _gravityInverted = false;
+        _isGrounded = false;
+        transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
     }
 
     // ============================================================

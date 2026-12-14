@@ -7,9 +7,13 @@ public class PlayerInputManager : MonoBehaviour
     public bool JumpInputUp { get; private set; }
     public bool JumpInputHeld { get; private set; }
     public bool CrouchInput { get; private set; }
+    public bool GravityPowerInputDown { get; private set; }
 
     void Update()
     {
+        // Poder de gravedad invertida: tecla E o clic derecho
+        GravityPowerInputDown = Input.GetKeyDown(KeyCode.E) || Input.GetMouseButtonDown(1);
+
         MovementInput = new Vector2(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical"));
         JumpInputDown = Input.GetButtonDown("Jump");
         JumpInputUp = Input.GetButtonUp("Jump");
