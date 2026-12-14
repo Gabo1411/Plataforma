@@ -26,6 +26,11 @@ public class GravityCamera : MonoBehaviour
     [Header("Gravedad invertida")]
     [Tooltip("Segundos que tarda la cámara en pasar de un modo al otro.")]
     public float transitionTime = 0.6f;
+    [Tooltip("Si está activo, la cámara se da la vuelta (gira 180°) al invertir la gravedad, y el mundo se ve boca abajo " +
+             "para que el personaje siga viéndose con los pies abajo. Si no, la cámara solo cambia de posición sin girar.")]
+    public bool flipCamera = true;
+    [Tooltip("Cuántos grados gira la cámara al invertir la gravedad (180 = completamente dada vuelta).")]
+    public float flipAngle = 180f;
 
     [Header("Colisión de cámara")]
     public bool avoidObstacles = true;
@@ -39,6 +44,7 @@ public class GravityCamera : MonoBehaviour
     private CinemachineFreeLook.Orbit[] _normal;
     private CinemachineFreeLook.Orbit[] _inverted;
     private float _blend; // 0 = normal, 1 = invertida
+    private bool _xInvertedBase;
 
     /// <summary>Crea el componente automáticamente si la escena tiene un FreeLook.</summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -73,11 +79,23 @@ public class GravityCamera : MonoBehaviour
         _normal[2].m_Height = lowOrbitHeight;
         _normal[2].m_Radius = lowOrbitRadius;
 
-        // Con gravedad invertida, se refleja el conjunto: las alturas cambian de signo y se
-        // invierte el orden, de modo que sigue valiendo "ratón hacia arriba = mirar hacia
-        // arriba" y la cámara más baja queda muy por debajo del jugador (que está en el techo).
-        for (int i = 0; i < 3; i++)
-            _inverted[i] = new CinemachineFreeLook.Orbit(-_normal[2 - i].m_Height, _normal[2 - i].m_Radius);
+        if (flipCamera)
+        {
+            // Cámara dada vuelta: se reflejan las alturas (cambian de signo) y se mantiene el orden.
+            // Con la imagen girada 180°, todo se comporta igual que con gravedad normal pero boca abajo.
+            for (int i = 0; i < 3; i++)
+                _inverted[i] = new CinemachineFreeLook.Orbit(-_normal[i].m_Height, _normal[i].m_Radius);
+        }
+        else
+        {
+            // Cámara sin girar: se reflejan las alturas y se invierte el orden, de modo que sigue
+            // valiendo "ratón hacia arriba = mirar hacia arriba" y la cámara más baja queda muy por
+            // debajo del jugador (que está en el techo).
+            for (int i = 0; i < 3; i++)
+                _inverted[i] = new CinemachineFreeLook.Orbit(-_normal[2 - i].m_Height, _normal[2 - i].m_Radius);
+        }
+
+        _xInvertedBase = _freeLook.m_XAxis.m_InvertInput;
 
         _freeLook.m_YAxis.Value = startYAxis;
         ApplyOrbits(0f);
@@ -91,7 +109,30 @@ public class GravityCamera : MonoBehaviour
         float target = _player != null && _player.IsGravityInverted ? 1f : 0f;
         _blend = Mathf.MoveTowards(_blend, target, Time.unscaledDeltaTime / Mathf.Max(0.05f, transitionTime));
 
-        ApplyOrbits(Mathf.SmoothStep(0f, 1f, _blend));
+        float smooth = Mathf.SmoothStep(0f, 1f, _blend);
+        ApplyOrbits(smooth);
+        ApplyRoll(smooth);
+    }
+
+    /// <summary>Gira la cámara sobre su eje de visión y ajusta el ratón horizontal para que no se sienta al revés.</summary>
+    private void ApplyRoll(float t)
+    {
+        if (!flipCamera) return;
+
+        float dutch = Mathf.Lerp(0f, flipAngle, t);
+        _freeLook.m_Lens.Dutch = dutch;
+        if (!_freeLook.m_CommonLens)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                CinemachineVirtualCamera rig = _freeLook.GetRig(i);
+                if (rig != null) rig.m_Lens.Dutch = dutch;
+            }
+        }
+
+        // Con la imagen boca abajo, mover el ratón a la derecha giraría la vista al revés: se invierte el eje
+        bool flipped = dutch > flipAngle * 0.5f;
+        _freeLook.m_XAxis.m_InvertInput = flipped ? !_xInvertedBase : _xInvertedBase;
     }
 
     private void ApplyOrbits(float t)

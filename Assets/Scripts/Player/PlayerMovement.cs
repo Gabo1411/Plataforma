@@ -44,14 +44,19 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Physics")]
     public float gravityMultiplier = 1.5f; // Para caer más rápido que al subir
+    [Tooltip("Velocidad máxima de caída (hacia abajo, o hacia arriba con gravedad invertida). Más margen para reaccionar y recuperarse.")]
+    public float maxFallSpeed = 40f;
 
     [Header("Poder: Gravedad Invertida")]
     [Tooltip("Tiempo mínimo entre cambios de gravedad (segundos).")]
     public float gravityFlipCooldown = 0.5f;
     [Tooltip("Velocidad con la que el personaje gira al invertir la gravedad.")]
     public float flipRotationSpeed = 10f;
-    [Tooltip("Altura máxima sobre la posición inicial con gravedad invertida. Si se supera (cayendo al cielo), pierde una vida.")]
+    [Tooltip("Altura mínima sobre la posición inicial hasta la que se puede subir con gravedad invertida antes de perder una vida (cayendo al cielo).")]
     public float ceilingLimit = 30f;
+    [Tooltip("Margen por encima de la plataforma MÁS ALTA del nivel antes de perder una vida cayendo hacia arriba. " +
+             "El límite real es el mayor entre 'Ceiling Limit' y esto.")]
+    public float ceilingMargin = 40f;
 
     private CharacterController _controller;
     private PlayerInputManager _input;
@@ -77,6 +82,7 @@ public class PlayerMovement : MonoBehaviour
     private bool _isGrounded;
     private float _flipCooldownTimer;
     private float _startY;
+    private float _ceilingY;
     private PlayerHealth _health;
 
     // +1 gravedad normal (hacia abajo), -1 invertida (hacia arriba)
@@ -89,6 +95,7 @@ public class PlayerMovement : MonoBehaviour
         _input = GetComponent<PlayerInputManager>();
         _health = GetComponent<PlayerHealth>();
         _startY = transform.position.y;
+        _ceilingY = ComputeCeilingY();
         
         if (Camera.main != null)
             _mainCamera = Camera.main.transform;
@@ -178,11 +185,28 @@ public class PlayerMovement : MonoBehaviour
         transform.rotation = Quaternion.Slerp(transform.rotation, target, Time.deltaTime * flipRotationSpeed);
     }
 
+    /// <summary>
+    /// Altura a partir de la cual, con gravedad invertida, se considera que el jugador cayó al cielo:
+    /// el mayor entre (inicio + ceilingLimit) y (plataforma más alta del nivel + ceilingMargin).
+    /// </summary>
+    private float ComputeCeilingY()
+    {
+        float highest = float.MinValue;
+        foreach (Collider c in FindObjectsOfType<Collider>())
+        {
+            if (c.isTrigger || c.transform.IsChildOf(transform)) continue;
+            highest = Mathf.Max(highest, c.bounds.max.y);
+        }
+
+        float byLevel = highest == float.MinValue ? float.MinValue : highest + ceilingMargin;
+        return Mathf.Max(_startY + ceilingLimit, byLevel);
+    }
+
     /// <summary>Con gravedad invertida, evita caer al cielo infinitamente.</summary>
     private void CheckCeilingLimit()
     {
         if (!_gravityInverted) return;
-        if (transform.position.y <= _startY + ceilingLimit) return;
+        if (transform.position.y <= _ceilingY) return;
 
         _gravityInverted = false;
         _velocity.y = 0f;
@@ -320,6 +344,10 @@ public class PlayerMovement : MonoBehaviour
         // Multiplicador de gravedad al caer para un game feel menos "flotante"
         float gravityMultiplierThisFrame = (_velocity.y * sign < 0) ? gravityMultiplier : 1f;
         _velocity.y += _gravity * sign * gravityMultiplierThisFrame * Time.deltaTime;
+
+        // Velocidad terminal: da más tiempo para reaccionar al caer (también hacia arriba)
+        if (maxFallSpeed > 0f && _velocity.y * sign < -maxFallSpeed)
+            _velocity.y = -maxFallSpeed * sign;
     }
 
     // ============================================================
@@ -367,7 +395,7 @@ public class PlayerMovement : MonoBehaviour
         if (groundNormal > 0.5f)
         {
             FallingPlatform platform = hit.collider.GetComponent<FallingPlatform>();
-            if (platform != null)
+            if (platform != null && platform.enabled)
             {
                 platform.TriggerFall(_gravityInverted);
             }

@@ -59,13 +59,11 @@ public class FallingPlatform : MonoBehaviour
     private Collider _collider;
     private Renderer[] _renderers;
 
+    // La inicialización va en Awake (y no en Start) porque Start no se ejecuta si el componente
+    // está desactivado, y entonces la plataforma "se teletransportaba" al origen al ser pisada.
     void Awake()
     {
         _initialShakeIntensity = shakeIntensity;
-    }
-
-    void Start()
-    {
         _originalPosition = transform.position;
         _originalRotation = transform.rotation;
         _originalScale = transform.localScale;
@@ -80,6 +78,8 @@ public class FallingPlatform : MonoBehaviour
     /// <param name="playerGravityInverted">True si el jugador pisa con la gravedad invertida (para la dirección Auto).</param>
     public void TriggerFall(bool playerGravityInverted = false)
     {
+        // Con el componente desactivado la plataforma es una plataforma normal: no cae
+        if (!isActiveAndEnabled) return;
         if (_isTriggered) return;
 
         switch (fallDirection)
