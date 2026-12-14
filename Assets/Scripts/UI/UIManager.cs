@@ -25,6 +25,23 @@ public class UIManager : MonoBehaviour
     public TMP_Text loseMessageText;
     public Button loseRestartButton;
 
+    [Header("Aviso de poder")]
+    [Tooltip("Segundos que se muestra el aviso al desbloquear el poder.")]
+    public float powerMessageDuration = 5f;
+
+    private TMP_Text _powerMessageText;
+    private float _powerMessageTimer;
+
+    void Update()
+    {
+        if (_powerMessageText != null && _powerMessageText.gameObject.activeSelf)
+        {
+            _powerMessageTimer -= Time.unscaledDeltaTime;
+            if (_powerMessageTimer <= 0f)
+                _powerMessageText.gameObject.SetActive(false);
+        }
+    }
+
     void Start()
     {
         // Ocultar paneles al inicio
@@ -38,6 +55,7 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnLivesChanged += UpdateLivesUI;
             GameManager.Instance.OnGameWon += ShowWinScreen;
             GameManager.Instance.OnGameLost += ShowLoseScreen;
+            GameManager.Instance.OnPowerUnlocked += ShowPowerUnlockedMessage;
 
             // Inicializar UI con valores actuales
             UpdateCoinsUI(GameManager.Instance.CoinsCollected);
@@ -64,7 +82,42 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnLivesChanged -= UpdateLivesUI;
             GameManager.Instance.OnGameWon -= ShowWinScreen;
             GameManager.Instance.OnGameLost -= ShowLoseScreen;
+            GameManager.Instance.OnPowerUnlocked -= ShowPowerUnlockedMessage;
         }
+    }
+
+    /// <summary>
+    /// Muestra un aviso temporal al desbloquear el poder. El texto se crea por código
+    /// (clonando el estilo de coinsText) para no depender de más objetos en la escena.
+    /// </summary>
+    private void ShowPowerUnlockedMessage()
+    {
+        if (coinsText == null) return;
+
+        if (_powerMessageText == null)
+        {
+            GameObject go = new GameObject("PowerMessage", typeof(RectTransform));
+            go.transform.SetParent(coinsText.transform.parent, false);
+
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.8f);
+            rt.anchorMax = new Vector2(0.5f, 0.8f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = Vector2.zero;
+            rt.sizeDelta = new Vector2(900f, 120f);
+
+            TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.font = coinsText.font;
+            tmp.fontSize = 40f;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(0.6f, 0.9f, 1f, 1f);
+            tmp.raycastTarget = false;
+            _powerMessageText = tmp;
+        }
+
+        _powerMessageText.text = "PODER DESBLOQUEADO: GRAVEDAD INVERTIDA\nPulsa E (o clic derecho) para invertir la gravedad";
+        _powerMessageText.gameObject.SetActive(true);
+        _powerMessageTimer = powerMessageDuration;
     }
 
     private void UpdateCoinsUI(int coins)

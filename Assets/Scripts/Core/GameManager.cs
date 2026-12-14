@@ -12,8 +12,12 @@ public class GameManager : MonoBehaviour
     public enum GameState { Playing, Won, Lost }
 
     [Header("Configuración de Victoria")]
-    [Tooltip("Cantidad de monedas necesarias para ganar y salvar la isla.")]
-    public int coinsToWin = 10;
+    [Tooltip("Cantidad total de monedas necesarias para ganar y salvar la isla (principales + las de gravedad invertida).")]
+    public int coinsToWin = 20;
+
+    [Header("Superpoder")]
+    [Tooltip("Monedas principales que hay que recoger para desbloquear la gravedad invertida.")]
+    public int coinsToUnlockPower = 10;
 
     [Header("Configuración de Vidas")]
     [Tooltip("Cantidad de vidas con las que empieza el jugador.")]
@@ -23,12 +27,14 @@ public class GameManager : MonoBehaviour
     public GameState CurrentState { get; private set; } = GameState.Playing;
     public int CoinsCollected { get; private set; }
     public int CurrentLives { get; private set; }
+    public bool PowerUnlocked { get; private set; }
 
     // Eventos para que la UI y otros sistemas reaccionen
     public System.Action<int> OnCoinsChanged;
     public System.Action<int> OnLivesChanged;
     public System.Action OnGameWon;
     public System.Action OnGameLost;
+    public System.Action OnPowerUnlocked;
 
     void Awake()
     {
@@ -44,6 +50,7 @@ public class GameManager : MonoBehaviour
         // antes de que UIManager.Start() lea los valores
         CurrentLives = startingLives;
         CoinsCollected = 0;
+        PowerUnlocked = false;
         CurrentState = GameState.Playing;
     }
 
@@ -66,6 +73,14 @@ public class GameManager : MonoBehaviour
         OnCoinsChanged?.Invoke(CoinsCollected);
 
         Debug.Log($"Moneda recogida: {CoinsCollected}/{coinsToWin}");
+
+        // Desbloquear el superpoder al llegar a las monedas principales
+        if (!PowerUnlocked && CoinsCollected >= coinsToUnlockPower)
+        {
+            PowerUnlocked = true;
+            Debug.Log("¡Poder desbloqueado: Gravedad Invertida!");
+            OnPowerUnlocked?.Invoke();
+        }
 
         // Verificar condición de victoria
         if (CoinsCollected >= coinsToWin)
