@@ -12,6 +12,8 @@ public class PlayerMovement : MonoBehaviour
     // Propiedades de solo lectura para otros sistemas (partículas, audio, etc.)
     public bool IsGrounded => _isGrounded;
     public bool IsDashing => _isDashing;
+    /// <summary>Progreso de recarga del dash: 0 = recién usado, 1 = listo para usar.</summary>
+    public float DashReadiness => dashCooldown <= 0f ? 1f : 1f - Mathf.Clamp01(_dashCooldownTimer / dashCooldown);
     /// <summary>True mientras la gravedad está invertida (el jugador "camina" por el techo).</summary>
     public bool IsGravityInverted => _gravityInverted;
     public float HorizontalSpeed => _controller != null ?

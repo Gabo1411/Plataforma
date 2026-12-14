@@ -1,4 +1,5 @@
 using UnityEngine;
+using Cinemachine;
 
 /// <summary>
 /// Genera partículas de polvo al caminar/correr y una estela (trail)
@@ -26,23 +27,60 @@ public class PlayerParticles : MonoBehaviour
     [Tooltip("Tiempo en segundos que tarda la estela en desvanecerse.")]
     public float trailFadeTime = 0.3f;
 
+    [Header("Dash - Efectos extra")]
+    [Tooltip("Color del destello y las chispas al iniciar el dash.")]
+    public Color dashFlashColor = new Color(0.7f, 0.95f, 1f, 1f);
+    [Tooltip("Cantidad de chispas del destello inicial.")]
+    public int dashBurstCount = 30;
+    [Tooltip("Líneas de velocidad que se quedan atrás durante el dash.")]
+    public bool dashSpeedLines = true;
+    [Tooltip("Segundos entre cada imagen residual (silueta) durante el dash. 0 = desactivadas.")]
+    public float afterimageInterval = 0.045f;
+    [Tooltip("Segundos que tarda en desvanecerse cada imagen residual.")]
+    public float afterimageLifetime = 0.35f;
+    public Color afterimageColor = new Color(0.4f, 0.8f, 1f, 0.5f);
+    [Tooltip("Grados extra de campo de visión de la cámara durante el dash. 0 = sin efecto.")]
+    public float dashFovBoost = 14f;
+    [Tooltip("Rapidez con la que la cámara se abre al empezar el dash.")]
+    public float fovInSpeed = 18f;
+    [Tooltip("Rapidez con la que la cámara vuelve a la normalidad.")]
+    public float fovOutSpeed = 6f;
+
     private PlayerMovement _movement;
     private ParticleSystem _dustPS;
-    private ParticleSystem.EmissionModule _dustEmission;
     private TrailRenderer _dashTrail;
     private bool _wasDashing;
+
+    // Efectos extra del dash
+    private ParticleSystem _burstPS;
+    private ParticleSystem _linesPS;
+    private float _afterimageTimer;
+    private CinemachineFreeLook _freeLook;
+    private CinemachineVirtualCamera _virtualCam;
+    private float _baseFov;
+    private bool _fovReady;
 
     void Start()
     {
         _movement = GetComponent<PlayerMovement>();
         CreateDustSystem();
         CreateDashTrail();
+        CreateDashBurst();
+        CreateSpeedLines();
+        FindCameraRig();
     }
 
     void Update()
     {
         HandleDust();
         HandleDashTrail();
+        HandleDashEffects();
+    }
+
+    void OnDisable()
+    {
+        // Devolver la cámara a su campo de visión original
+        if (_fovReady) SetFov(_baseFov);
     }
 
     // ============================================================
@@ -62,14 +100,16 @@ public class PlayerParticles : MonoBehaviour
         if (shouldEmit)
         {
             float speedRatio = _movement.HorizontalSpeed / _movement.maxSpeed;
-            _dustEmission.rateOverTime = dustEmissionRate * speedRatio;
+            var emission = _dustPS.emission;
+            emission.rateOverTime = dustEmissionRate * speedRatio;
 
             if (!_dustPS.isPlaying)
                 _dustPS.Play();
         }
         else
         {
-            _dustEmission.rateOverTime = 0f;
+            var emission = _dustPS.emission;
+            emission.rateOverTime = 0f;
         }
     }
 
@@ -127,7 +167,6 @@ public class PlayerParticles : MonoBehaviour
         var emission = _dustPS.emission;
         emission.enabled = true;
         emission.rateOverTime = 0f; // Controlado dinámicamente
-        _dustEmission = emission;
 
         // Shape: semicírculo en el suelo
         var shape = _dustPS.shape;
@@ -218,5 +257,222 @@ public class PlayerParticles : MonoBehaviour
 
         // Empieza desactivado
         _dashTrail.emitting = false;
+    }
+
+    // ============================================================
+    // DASH: EFECTOS EXTRA (destello, líneas, imágenes residuales, FOV)
+    // ============================================================
+
+    private void HandleDashEffects()
+    {
+        bool dashing = _movement.IsDashing;
+        bool started = dashing && !_wasDashingEffects;
+        bool ended = !dashing && _wasDashingEffects;
+        _wasDashingEffects = dashing;
+
+        if (started) OnDashStart();
+        if (ended) OnDashEnd();
+
+        if (dashing)
+        {
+            // Imágenes residuales a intervalos regulares
+            if (afterimageInterval > 0f)
+            {
+                _afterimageTimer -= Time.deltaTime;
+                if (_afterimageTimer <= 0f)
+                {
+                    _afterimageTimer = afterimageInterval;
+                    DashAfterimage.Spawn(gameObject, afterimageColor, afterimageLifetime);
+                }
+            }
+
+            // Las líneas siguen al jugador y apuntan hacia atrás
+            if (_linesPS != null)
+            {
+                _linesPS.transform.position = transform.position + Vector3.up * 0.3f;
+                _linesPS.transform.rotation = Quaternion.LookRotation(-transform.forward, Vector3.up);
+            }
+        }
+
+        UpdateFov(dashing);
+    }
+
+    private bool _wasDashingEffects;
+
+    private void OnDashStart()
+    {
+        _afterimageTimer = 0f;
+
+        if (_burstPS != null)
+        {
+            _burstPS.transform.position = transform.position + Vector3.up * 0.4f;
+            _burstPS.Emit(dashBurstCount);
+        }
+
+        if (dashSpeedLines && _linesPS != null)
+        {
+            _linesPS.transform.position = transform.position + Vector3.up * 0.3f;
+            _linesPS.transform.rotation = Quaternion.LookRotation(-transform.forward, Vector3.up);
+            var emission = _linesPS.emission;
+            emission.rateOverTime = 70f;
+            if (!_linesPS.isPlaying) _linesPS.Play();
+        }
+    }
+
+    private void OnDashEnd()
+    {
+        if (_linesPS != null)
+        {
+            var emission = _linesPS.emission;
+            emission.rateOverTime = 0f;
+        }
+    }
+
+    private void CreateDashBurst()
+    {
+        GameObject obj = new GameObject("DashBurst");
+        obj.transform.SetParent(transform);
+        obj.transform.localPosition = Vector3.zero;
+
+        _burstPS = obj.AddComponent<ParticleSystem>();
+        _burstPS.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = _burstPS.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.duration = 1f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 10f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
+        main.startColor = dashFlashColor;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 200;
+
+        var emission = _burstPS.emission;
+        emission.enabled = false; // solo se emiten con Emit()
+
+        var shape = _burstPS.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.3f;
+
+        var colorOverLifetime = _burstPS.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(dashFlashColor, 0.4f) },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+        colorOverLifetime.color = g;
+
+        var sizeOverLifetime = _burstPS.sizeOverLifetime;
+        sizeOverLifetime.enabled = true;
+        sizeOverLifetime.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
+
+        var renderer = obj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Billboard;
+        renderer.material = new Material(Shader.Find("Sprites/Default"));
+    }
+
+    private void CreateSpeedLines()
+    {
+        GameObject obj = new GameObject("DashSpeedLines");
+        obj.transform.SetParent(transform);
+        obj.transform.localPosition = Vector3.zero;
+
+        _linesPS = obj.AddComponent<ParticleSystem>();
+        _linesPS.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var main = _linesPS.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.duration = 1f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.3f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(14f, 22f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
+        main.startColor = new Color(dashFlashColor.r, dashFlashColor.g, dashFlashColor.b, 0.8f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 150;
+
+        var emission = _linesPS.emission;
+        emission.enabled = true;
+        emission.rateOverTime = 0f;
+
+        // Cono hacia atrás (la rotación del objeto se orienta en HandleDashEffects)
+        var shape = _linesPS.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 8f;
+        shape.radius = 0.45f;
+
+        var colorOverLifetime = _linesPS.colorOverLifetime;
+        colorOverLifetime.enabled = true;
+        Gradient g = new Gradient();
+        g.SetKeys(
+            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(dashFlashColor, 1f) },
+            new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
+        colorOverLifetime.color = g;
+
+        var renderer = obj.GetComponent<ParticleSystemRenderer>();
+        renderer.renderMode = ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 5f;
+        renderer.velocityScale = 0.05f;
+        renderer.material = new Material(Shader.Find("Sprites/Default"));
+    }
+
+    // ---------- Campo de visión (Cinemachine) ----------
+
+    private void FindCameraRig()
+    {
+        _freeLook = FindFirstObjectByType<CinemachineFreeLook>();
+        if (_freeLook != null)
+        {
+            _baseFov = _freeLook.m_Lens.FieldOfView;
+            _fovReady = true;
+            return;
+        }
+
+        _virtualCam = FindFirstObjectByType<CinemachineVirtualCamera>();
+        if (_virtualCam != null)
+        {
+            _baseFov = _virtualCam.m_Lens.FieldOfView;
+            _fovReady = true;
+        }
+    }
+
+    private void UpdateFov(bool dashing)
+    {
+        if (!_fovReady || dashFovBoost <= 0f) return;
+
+        float target = _baseFov + (dashing ? dashFovBoost : 0f);
+        float current = GetFov();
+        float speed = dashing ? fovInSpeed : fovOutSpeed;
+        SetFov(Mathf.Lerp(current, target, 1f - Mathf.Exp(-speed * Time.deltaTime)));
+    }
+
+    private float GetFov()
+    {
+        if (_freeLook != null) return _freeLook.m_Lens.FieldOfView;
+        if (_virtualCam != null) return _virtualCam.m_Lens.FieldOfView;
+        return _baseFov;
+    }
+
+    private void SetFov(float fov)
+    {
+        if (_freeLook != null)
+        {
+            _freeLook.m_Lens.FieldOfView = fov;
+            if (!_freeLook.m_CommonLens)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    CinemachineVirtualCamera rig = _freeLook.GetRig(i);
+                    if (rig != null) rig.m_Lens.FieldOfView = fov;
+                }
+            }
+        }
+        else if (_virtualCam != null)
+        {
+            _virtualCam.m_Lens.FieldOfView = fov;
+        }
     }
 }
