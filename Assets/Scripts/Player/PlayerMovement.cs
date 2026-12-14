@@ -361,13 +361,15 @@ public class PlayerMovement : MonoBehaviour
 
     private void OnControllerColliderHit(ControllerColliderHit hit)
     {
-        // Si pisamos una plataforma que cae (estamos encima, no chocando de lado)
-        if (hit.normal.y > 0.5f)
+        // Si "pisamos" una plataforma que cae: estamos encima con gravedad normal, o
+        // debajo (colgando del techo) con la gravedad invertida. No cuenta chocar de lado.
+        float groundNormal = _gravityInverted ? -hit.normal.y : hit.normal.y;
+        if (groundNormal > 0.5f)
         {
             FallingPlatform platform = hit.collider.GetComponent<FallingPlatform>();
             if (platform != null)
             {
-                platform.TriggerFall();
+                platform.TriggerFall(_gravityInverted);
             }
         }
     }
