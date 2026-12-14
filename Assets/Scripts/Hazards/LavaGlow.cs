@@ -59,12 +59,26 @@ public class LavaGlow : MonoBehaviour
     void OnEnable()
     {
         _renderer = GetComponent<Renderer>();
+
+#if UNITY_EDITOR
+        if (!Application.isPlaying)
+        {
+            // En el editor no se pueden crear objetos mientras Unity activa la jerarquía (al abrir la escena, al
+            // recargar scripts o al compilar el juego): se hace justo después, y nunca durante una compilación
+            EditorApplication.delayCall += () =>
+            {
+                if (this != null && isActiveAndEnabled && !Application.isPlaying && !BuildPipeline.isBuildingPlayer)
+                    Build();
+            };
+            return;
+        }
+#endif
         Build();
     }
 
     void OnDisable()
     {
-        Clear();
+        Clear(false);
         if (_renderer != null) _renderer.SetPropertyBlock(null);
     }
 
@@ -74,7 +88,7 @@ public class LavaGlow : MonoBehaviour
         // No se puede crear ni destruir objetos dentro de OnValidate: se hace justo después
         EditorApplication.delayCall += () =>
         {
-            if (this != null && isActiveAndEnabled) Build();
+            if (this != null && isActiveAndEnabled && !Application.isPlaying && !BuildPipeline.isBuildingPlayer) Build();
         };
 #endif
     }
@@ -83,7 +97,7 @@ public class LavaGlow : MonoBehaviour
     [ContextMenu("Reconstruir luces")]
     public void Build()
     {
-        Clear();
+        Clear(true);
 
         int cols = Mathf.Max(1, columns);
         int rws = Mathf.Max(1, rows);
@@ -130,16 +144,36 @@ public class LavaGlow : MonoBehaviour
         Animate();
     }
 
-    private void Clear()
+    /// <summary>
+    /// Quita las luces. immediate = true solo cuando se llama desde fuera de una activación o desactivación
+    /// (al reconstruir); si no, Unity prohíbe destruir objetos de una jerarquía que se está activando o
+    /// desactivando (da error al compilar el juego o al cerrar la escena), así que en el editor se hace después.
+    /// </summary>
+    private void Clear(bool immediate)
     {
-        if (_root != null)
-        {
-            if (Application.isPlaying) Destroy(_root.gameObject);
-            else DestroyImmediate(_root.gameObject);
-        }
+        Transform root = _root;
         _root = null;
         _lights = new Light[0];
         _phases = new float[0];
+        if (root == null) return;
+
+        if (Application.isPlaying)
+        {
+            Destroy(root.gameObject);
+        }
+        else if (immediate)
+        {
+            DestroyImmediate(root.gameObject);
+        }
+        else
+        {
+#if UNITY_EDITOR
+            EditorApplication.delayCall += () =>
+            {
+                if (root != null) DestroyImmediate(root.gameObject);
+            };
+#endif
+        }
     }
 
     void Update()
