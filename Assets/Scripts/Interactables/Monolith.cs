@@ -12,6 +12,7 @@ using UnityEngine;
 /// hace falta configurar nada más. Si el Monolith no tiene collider, se le añade un
 /// MeshCollider (también sirve para colocar las runas sobre su superficie).
 /// </summary>
+[ExecuteAlways] // permite ver y ajustar las runas en el editor sin dar Play
 public class Monolith : MonoBehaviour
 {
     [Header("Interacción")]
@@ -24,8 +25,12 @@ public class Monolith : MonoBehaviour
     [Tooltip("Columnas y filas de runas grabadas en la cara del monolito.")]
     public int columns = 2;
     public int rows = 3;
-    [Tooltip("Ancho de cada runa en unidades de mundo. 0 = automático (según la altura del monolito).")]
+    [Tooltip("Altura de cada runa en unidades de mundo. 0 = automático (según la altura del monolito).")]
     public float runeSize = 0f;
+    [Tooltip("Separación entre runas, como múltiplo del tamaño de la runa (horizontal y vertical).")]
+    public Vector2 spacing = new Vector2(1.1f, 1.5f);
+    [Tooltip("Una runa se descarta si la superficie donde caería está muy inclinada respecto a la cara del monolito (1 = solo superficies paralelas, 0 = cualquiera).")]
+    [Range(0f, 1f)] public float minSurfaceAlignment = 0.55f;
     [Tooltip("Celdas de la hoja (0-31, de izquierda a derecha y de arriba abajo) usadas como runas.")]
     public int[] runeCells = { 0, 1, 7, 8, 16, 18 };
     [Tooltip("Separación entre la runa y la superficie, para evitar solaparse con la roca.")]
@@ -33,12 +38,24 @@ public class Monolith : MonoBehaviour
     [Tooltip("Hacia dónde mira la cara con runas. Vacío = hacia el jugador al empezar.")]
     public Transform faceToward;
 
+    [Header("Colocación (se ve en el editor al cambiarlos)")]
+    [Tooltip("Gira la cara elegida alrededor del monolito, en grados. Sirve para mover las runas a otro lado.")]
+    [Range(-180f, 180f)] public float faceYawOffset = 0f;
+    [Tooltip("Altura del centro del bloque de runas: 0 = base del monolito, 1 = punta.")]
+    [Range(0f, 1f)] public float verticalPosition = 0.55f;
+    [Tooltip("Desplazamiento lateral del bloque de runas (unidades de mundo, a lo largo de la cara).")]
+    public float horizontalOffset = 0f;
+
     [Header("Colores")]
     public Color offColor = new Color(0.12f, 0.15f, 0.17f, 0.85f);
     public Color onColor = new Color(0.75f, 1f, 1f, 1f);
     public Color lightColor = new Color(0.4f, 0.9f, 1f, 1f);
     [Tooltip("Intensidad máxima de la luz que emiten las runas encendidas.")]
     public float lightIntensity = 3f;
+
+    [Header("Pruebas")]
+    [Tooltip("Solo para probar: muestra las runas encendidas sin recoger monedas. No cambia el estado del juego. Desmárcalo al terminar.")]
+    public bool previewLit = false;
 
     [Header("Encendido")]
     [Tooltip("Segundos entre el encendido de una runa y la siguiente.")]
@@ -48,8 +65,25 @@ public class Monolith : MonoBehaviour
     [Tooltip("Velocidad del parpadeo suave de las runas encendidas.")]
     public float pulseSpeed = 2f;
 
-    private const int SheetColumns = 4;
-    private const int SheetRows = 8;
+    // Rectángulos (en píxeles, y desde arriba) de cada runa dentro de AltarRunes.png (512x768).
+    // La hoja NO está dividida en celdas regulares: cada runa se recorta con su rectángulo real
+    // para no incluir restos de las runas vecinas. Orden: fila por fila, de izquierda a derecha.
+    private const float SheetWidth = 512f;
+    private const float SheetHeight = 768f;
+    private const float GlyphHeightPx = 70f;
+    private static readonly int[] RuneRects =
+    {
+        // x0, x1, y0, y1
+        29, 83, 51, 120,   148, 196, 54, 122,   269, 317, 46, 114,   385, 438, 44, 114,
+        35, 81, 142, 212,  150, 189, 137, 207,  270, 324, 138, 208,  383, 430, 139, 211,
+        36, 94, 230, 298,  156, 205, 234, 304,  268, 316, 230, 298,  385, 415, 260, 302,
+        31, 80, 330, 399,  154, 203, 326, 394,  275, 305, 350, 392,  392, 431, 325, 393,
+        29, 76, 420, 490,  156, 195, 412, 482,  267, 321, 420, 491,  387, 437, 417, 489,
+        34, 76, 512, 581,  150, 197, 509, 563,  274, 323, 509, 578,  392, 441, 508, 578,
+        34, 88, 603, 672,  147, 184, 596, 667,  271, 320, 604, 672,  395, 447, 603, 671,
+        36, 78, 696, 766,  157, 213, 688, 761,  274, 304, 721, 763,  394, 447, 695, 763
+    };
+    private const int RuneCount = 32;
 
     private Renderer _renderer;
     private Collider _collider;
@@ -67,25 +101,9 @@ public class Monolith : MonoBehaviour
 
     void Start()
     {
-        _renderer = GetComponent<Renderer>();
-        if (_renderer == null) _renderer = GetComponentInChildren<Renderer>();
+        if (!Application.isPlaying) return; // en el editor las runas se gestionan en OnEnable/OnValidate
 
-        _collider = GetComponent<Collider>();
-        if (_collider == null && GetComponent<MeshFilter>() != null)
-            _collider = gameObject.AddComponent<MeshCollider>();
-
-        PlayerMovement movement = FindFirstObjectByType<PlayerMovement>();
-        if (movement != null)
-        {
-            _player = movement.transform;
-            _playerInput = movement.GetComponent<PlayerInputManager>();
-        }
-        else
-        {
-            Debug.LogWarning("Monolith: no se encontró al jugador (PlayerMovement) en la escena.");
-        }
-
-        BuildRunes();
+        RebuildRunes();
 
         if (GameManager.Instance != null)
         {
@@ -105,8 +123,102 @@ public class Monolith : MonoBehaviour
 
     void Update()
     {
+        if (!Application.isPlaying) return;
+
         UpdateRunes();
         UpdateInteraction();
+    }
+
+    // ============================================================
+    // VISTA PREVIA EN EL EDITOR (sin Play)
+    // ============================================================
+
+    void OnEnable()
+    {
+        ScheduleEditorRebuild();
+    }
+
+    void OnDisable()
+    {
+        if (!Application.isPlaying) ClearRunes();
+    }
+
+    void OnValidate()
+    {
+        ScheduleEditorRebuild();
+    }
+
+    /// <summary>Reconstruye las runas de la vista previa tras cambiar un valor del Inspector.</summary>
+    private void ScheduleEditorRebuild()
+    {
+#if UNITY_EDITOR
+        if (Application.isPlaying || _rebuildQueued) return;
+        _rebuildQueued = true;
+        // delayCall: no se pueden crear objetos dentro de OnValidate/OnEnable
+        UnityEditor.EditorApplication.delayCall += () =>
+        {
+            _rebuildQueued = false;
+            if (this != null && isActiveAndEnabled && !Application.isPlaying)
+                RebuildRunes();
+        };
+#endif
+    }
+
+#if UNITY_EDITOR
+    private bool _rebuildQueued;
+#endif
+
+    /// <summary>Borra y vuelve a crear las runas. También disponible en el menú ⋮ del componente.</summary>
+    [ContextMenu("Reconstruir runas")]
+    public void RebuildRunes()
+    {
+        ClearRunes();
+        BuildRunes();
+        UpdateRunes();
+    }
+
+    private void ClearRunes()
+    {
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = transform.GetChild(i);
+            if (child.name != "Runas" && child.name != "LuzRunas") continue;
+
+            // Los quads tienen su propio Mesh: hay que destruirlo para no dejarlo huérfano
+            foreach (MeshFilter mf in child.GetComponentsInChildren<MeshFilter>())
+                if (mf.sharedMesh != null) SafeDestroy(mf.sharedMesh);
+
+            SafeDestroy(child.gameObject);
+        }
+
+        foreach (Material m in _runeMaterials)
+            if (m != null) SafeDestroy(m);
+
+        _runeMaterials = new Material[0];
+        _light = null;
+    }
+
+    private static void SafeDestroy(Object obj)
+    {
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
+    }
+
+    private void ResolveReferences()
+    {
+        _renderer = GetComponent<Renderer>();
+        if (_renderer == null) _renderer = GetComponentInChildren<Renderer>();
+
+        PlayerMovement movement = FindFirstObjectByType<PlayerMovement>();
+        if (movement != null)
+        {
+            _player = movement.transform;
+            _playerInput = movement.GetComponent<PlayerInputManager>();
+        }
+        else if (Application.isPlaying)
+        {
+            Debug.LogWarning("Monolith: no se encontró al jugador (PlayerMovement) en la escena.");
+        }
     }
 
     // ============================================================
@@ -198,7 +310,9 @@ public class Monolith : MonoBehaviour
         for (int i = 0; i < _runeMaterials.Length; i++)
         {
             float lit = 0f;
-            if (_ignited)
+            if (previewLit)
+                lit = 1f;
+            else if (_ignited)
                 lit = Mathf.Clamp01((Time.time - _igniteStartTime - i * igniteStagger) / Mathf.Max(0.01f, igniteFade));
 
             Color c = Color.Lerp(offColor, onColor * (pulse + _flash * 0.5f), lit);
@@ -218,11 +332,42 @@ public class Monolith : MonoBehaviour
 
     private void BuildRunes()
     {
+        ResolveReferences();
+
+        // Collider para colocar las runas sobre la superficie. Si no hay ninguno se añade un
+        // MeshCollider: en Play se queda (el monolito es sólido); en el editor es temporal.
+        bool temporaryCollider = false;
+        _collider = GetComponent<Collider>();
+        if (_collider == null && GetComponent<MeshFilter>() != null)
+        {
+            _collider = gameObject.AddComponent<MeshCollider>();
+            temporaryCollider = !Application.isPlaying;
+        }
+
+        try
+        {
+            PlaceRunes();
+        }
+        finally
+        {
+            if (temporaryCollider && _collider != null)
+            {
+                DestroyImmediate(_collider);
+                _collider = null;
+            }
+        }
+    }
+
+    private void PlaceRunes()
+    {
         if (_renderer == null || _collider == null)
         {
             Debug.LogWarning("Monolith: necesita un Renderer y un Collider para colocar las runas.");
             return;
         }
+
+        // En el editor los objetos de vista previa no se guardan en la escena
+        HideFlags flags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave;
 
         Texture2D sheet = runesTexture != null ? runesTexture : Resources.Load<Texture2D>("AltarRunes");
         if (sheet == null)
@@ -239,17 +384,18 @@ public class Monolith : MonoBehaviour
         Vector3 facing = target - b.center;
         facing.y = 0f;
         facing = facing.sqrMagnitude < 0.0001f ? transform.forward : facing.normalized;
+        facing = Quaternion.Euler(0f, faceYawOffset, 0f) * facing;
         Vector3 right = Vector3.Cross(Vector3.up, facing).normalized;
 
-        float width = runeSize > 0f ? runeSize : b.size.y * 0.12f;
-        // Cada celda de la hoja mide 128x96 px (proporción 4:3)
-        float height = width * 0.75f;
-        float stepX = width * 1.25f;
-        float stepY = height * 1.35f;
-        float centerY = b.min.y + b.size.y * 0.55f;
+        float runeHeight = runeSize > 0f ? runeSize : b.size.y * 0.07f;
+        float worldPerPixel = runeHeight / GlyphHeightPx;
+        float stepX = runeHeight * spacing.x;
+        float stepY = runeHeight * spacing.y;
+        float centerY = b.min.y + b.size.y * verticalPosition;
         float rayLength = b.extents.magnitude * 2f + 2f;
 
-        Transform parent = new GameObject("Runas").transform;
+        GameObject parentObj = new GameObject("Runas") { hideFlags = flags };
+        Transform parent = parentObj.transform;
         parent.SetParent(transform, true);
 
         var materials = new System.Collections.Generic.List<Material>();
@@ -259,7 +405,7 @@ public class Monolith : MonoBehaviour
         {
             for (int c = 0; c < columns; c++)
             {
-                float offsetX = (c - (columns - 1) * 0.5f) * stepX;
+                float offsetX = (c - (columns - 1) * 0.5f) * stepX + horizontalOffset;
                 float offsetY = ((rows - 1) * 0.5f - r) * stepY; // fila 0 arriba
 
                 Vector3 origin = new Vector3(b.center.x, centerY + offsetY, b.center.z)
@@ -269,23 +415,31 @@ public class Monolith : MonoBehaviour
                 if (!_collider.Raycast(ray, out RaycastHit hit, rayLength))
                     continue; // la roca no llega a ese punto: no se graba esta runa
 
+                // Superficie muy inclinada (borde o cara lateral): la runa quedaría torcida o escondida
+                if (Vector3.Dot(hit.normal, facing) < minSurfaceAlignment)
+                    continue;
+
                 Vector3 normal = Vector3.Slerp(hit.normal, facing, 0.5f).normalized;
                 int cell = runeCells != null && runeCells.Length > 0 ? runeCells[index % runeCells.Length] : index;
                 index++;
 
-                GameObject go = new GameObject("Runa_" + index);
+                GameObject go = new GameObject("Runa_" + index) { hideFlags = flags };
                 go.transform.SetParent(parent, true);
                 go.transform.position = hit.point + normal * surfaceOffset;
                 // Con -normal como "adelante", el texto se lee bien visto desde fuera
                 go.transform.rotation = Quaternion.LookRotation(-normal, Vector3.up);
 
-                go.AddComponent<MeshFilter>().sharedMesh = CreateQuad(width, height, cell);
+                Mesh quad = CreateQuad(worldPerPixel, cell);
+                quad.hideFlags = flags;
+                go.AddComponent<MeshFilter>().sharedMesh = quad;
 
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
 
-                Material mat = new Material(shader) { mainTexture = sheet, color = offColor };
+                Material mat = new Material(shader) { mainTexture = sheet, color = offColor, hideFlags = flags };
+                // Dibujar después del monolito (que es translúcido) para que no tape las runas
+                mat.renderQueue = 3100;
                 mr.sharedMaterial = mat;
                 materials.Add(mat);
             }
@@ -300,7 +454,7 @@ public class Monolith : MonoBehaviour
         }
 
         // Luz suave frente al monolito que se enciende con las runas
-        GameObject lightObj = new GameObject("LuzRunas");
+        GameObject lightObj = new GameObject("LuzRunas") { hideFlags = flags };
         lightObj.transform.SetParent(transform, true);
         lightObj.transform.position = new Vector3(b.center.x, centerY, b.center.z) + facing * (b.extents.magnitude * 0.6f);
         _light = lightObj.AddComponent<Light>();
@@ -312,19 +466,19 @@ public class Monolith : MonoBehaviour
         _light.enabled = false;
     }
 
-    /// <summary>Quad centrado cuyo UV recorta la celda indicada de la hoja de runas.</summary>
-    private static Mesh CreateQuad(float width, float height, int cell)
+    /// <summary>Quad centrado que muestra exactamente el rectángulo de una runa de la hoja.</summary>
+    private static Mesh CreateQuad(float worldPerPixel, int cell)
     {
-        cell = Mathf.Clamp(cell, 0, SheetColumns * SheetRows - 1);
-        int col = cell % SheetColumns;
-        int row = cell / SheetColumns; // 0 = fila de arriba
+        cell = Mathf.Clamp(cell, 0, RuneCount - 1);
+        int x0 = RuneRects[cell * 4], x1 = RuneRects[cell * 4 + 1];
+        int y0 = RuneRects[cell * 4 + 2], y1 = RuneRects[cell * 4 + 3];
 
-        float u0 = col / (float)SheetColumns;
-        float u1 = (col + 1) / (float)SheetColumns;
-        float v1 = 1f - row / (float)SheetRows;
-        float v0 = 1f - (row + 1) / (float)SheetRows;
+        float u0 = x0 / SheetWidth, u1 = x1 / SheetWidth;
+        float v1 = 1f - y0 / SheetHeight, v0 = 1f - y1 / SheetHeight;
 
-        float hw = width * 0.5f, hh = height * 0.5f;
+        float hw = (x1 - x0) * worldPerPixel * 0.5f;
+        float hh = (y1 - y0) * worldPerPixel * 0.5f;
+
         Mesh mesh = new Mesh { name = "RuneQuad" };
         mesh.vertices = new[]
         {

@@ -2156,7 +2156,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 29a72f7638180e0428ad6455aafeb040, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  flipSpeed: 300
 --- !u!4 &335661993 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7583591314629221348, guid: 963b73f5ee098a74a81b8e345d7fab68,
@@ -2904,7 +2903,7 @@ Transform:
   m_GameObject: {fileID: 569202079}
   serializedVersion: 2
   m_LocalRotation: {x: -0.02330267, y: 0.94762033, z: -0.07111598, w: -0.31050807}
-  m_LocalPosition: {x: 0, y: 0, z: -0.0000009536743}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7647,7 +7646,7 @@ Transform:
   m_GameObject: {fileID: 1855037796}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -77.87173, y: 45.68369, z: 8.906122}
+  m_LocalPosition: {x: -77.87173, y: 45.68369, z: 8.906121}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -8773,6 +8772,7 @@ GameObject:
   - component: {fileID: 8082298613836056845}
   - component: {fileID: 5648481067184607039}
   - component: {fileID: 1795186565368549436}
+  - component: {fileID: 8082298613836056846}
   m_Layer: 0
   m_Name: Monolith
   m_TagString: Untagged
@@ -8876,6 +8876,39 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: -171.366, z: 0}
+--- !u!114 &8082298613836056846
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3377664487802874333}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b0c7e2a9d4f4e61a3c8d1f2e6b7a904, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  interactionRange: 5
+  runesTexture: {fileID: 0}
+  columns: 3
+  rows: 7
+  runeSize: 0.63
+  spacing: {x: 1.98, y: 1.7}
+  minSurfaceAlignment: 0.55
+  runeCells: 0000000002000000070000000c00000004000000080000000a000000030000001f0000001a0000001000000016000000
+  surfaceOffset: 0.05
+  faceToward: {fileID: 0}
+  faceYawOffset: 16
+  verticalPosition: 0.55
+  horizontalOffset: 0
+  offColor: {r: 0.1792453, g: 0.09892311, b: 0.1792453, a: 1}
+  onColor: {r: 0.8301887, g: 0.16838734, b: 0.8301887, a: 1}
+  lightColor: {r: 0.9245283, g: 0.33579564, b: 0.88268274, a: 1}
+  lightIntensity: 2
+  previewLit: 1
+  igniteStagger: 0.25
+  igniteFade: 0.6
+  pulseSpeed: 2
 --- !u!1001 &8859048663855170927
 PrefabInstance:
   m_ObjectHideFlags: 0
