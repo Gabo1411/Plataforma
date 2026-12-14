@@ -334,35 +334,41 @@ public class Monolith : MonoBehaviour
     {
         ResolveReferences();
 
-        // Collider para colocar las runas sobre la superficie. Si no hay ninguno se añade un
-        // MeshCollider: en Play se queda (el monolito es sólido); en el editor es temporal.
-        bool temporaryCollider = false;
+        // En Play el monolito debe ser sólido: si no tiene collider se le añade un MeshCollider.
+        // En el editor no se añade nada (la superficie se calcula directamente sobre la malla).
         _collider = GetComponent<Collider>();
-        if (_collider == null && GetComponent<MeshFilter>() != null)
-        {
+        if (_collider == null && Application.isPlaying && GetComponent<MeshFilter>() != null)
             _collider = gameObject.AddComponent<MeshCollider>();
-            temporaryCollider = !Application.isPlaying;
-        }
 
-        try
-        {
-            PlaceRunes();
-        }
-        finally
-        {
-            if (temporaryCollider && _collider != null)
-            {
-                DestroyImmediate(_collider);
-                _collider = null;
-            }
-        }
+        PlaceRunes();
     }
 
     private void PlaceRunes()
     {
-        if (_renderer == null || _collider == null)
+        if (_renderer == null)
         {
-            Debug.LogWarning("Monolith: necesita un Renderer y un Collider para colocar las runas.");
+            Debug.LogWarning("Monolith: necesita un Renderer para colocar las runas.");
+            return;
+        }
+
+        // Superficie sobre la que se graban las runas: la propia malla si se puede leer
+        // (siempre en el editor); si no, el collider.
+        MeshFilter meshFilter = GetComponent<MeshFilter>();
+        Mesh surfaceMesh = meshFilter != null ? meshFilter.sharedMesh : null;
+        Vector3[] worldVerts = null;
+        int[] tris = null;
+        if (surfaceMesh != null && surfaceMesh.isReadable)
+        {
+            Vector3[] local = surfaceMesh.vertices;
+            worldVerts = new Vector3[local.Length];
+            Matrix4x4 m = transform.localToWorldMatrix;
+            for (int v = 0; v < local.Length; v++) worldVerts[v] = m.MultiplyPoint3x4(local[v]);
+            tris = surfaceMesh.triangles;
+        }
+        else if (_collider == null)
+        {
+            Debug.LogWarning("Monolith: la malla no es legible y no hay Collider; no se pueden colocar las runas. " +
+                             "Activa 'Read/Write' en el modelo (seleccionar el .fbx > Model > Read/Write) o añade un MeshCollider al Monolith.", this);
             return;
         }
 
@@ -400,6 +406,8 @@ public class Monolith : MonoBehaviour
 
         var materials = new System.Collections.Generic.List<Material>();
         int index = 0;
+        int missed = 0, tilted = 0;
+        float bestAlignment = -1f;
 
         for (int r = 0; r < rows; r++)
         {
@@ -412,20 +420,41 @@ public class Monolith : MonoBehaviour
                                  + right * offsetX + facing * (b.extents.magnitude + 1f);
                 Ray ray = new Ray(origin, -facing);
 
-                if (!_collider.Raycast(ray, out RaycastHit hit, rayLength))
+                Vector3 hitPoint, hitNormal;
+                bool found;
+                if (worldVerts != null)
+                {
+                    found = RaycastTriangles(ray, worldVerts, tris, out hitPoint, out hitNormal);
+                }
+                else
+                {
+                    found = _collider.Raycast(ray, out RaycastHit hit, rayLength);
+                    hitPoint = hit.point;
+                    hitNormal = hit.normal;
+                }
+
+                if (!found)
+                {
+                    missed++;
                     continue; // la roca no llega a ese punto: no se graba esta runa
+                }
 
                 // Superficie muy inclinada (borde o cara lateral): la runa quedaría torcida o escondida
-                if (Vector3.Dot(hit.normal, facing) < minSurfaceAlignment)
+                float alignment = Vector3.Dot(hitNormal, facing);
+                bestAlignment = Mathf.Max(bestAlignment, alignment);
+                if (alignment < minSurfaceAlignment)
+                {
+                    tilted++;
                     continue;
+                }
 
-                Vector3 normal = Vector3.Slerp(hit.normal, facing, 0.5f).normalized;
+                Vector3 normal = Vector3.Slerp(hitNormal, facing, 0.5f).normalized;
                 int cell = runeCells != null && runeCells.Length > 0 ? runeCells[index % runeCells.Length] : index;
                 index++;
 
                 GameObject go = new GameObject("Runa_" + index) { hideFlags = flags };
                 go.transform.SetParent(parent, true);
-                go.transform.position = hit.point + normal * surfaceOffset;
+                go.transform.position = hitPoint + normal * surfaceOffset;
                 // Con -normal como "adelante", el texto se lee bien visto desde fuera
                 go.transform.rotation = Quaternion.LookRotation(-normal, Vector3.up);
 
@@ -449,7 +478,9 @@ public class Monolith : MonoBehaviour
 
         if (_runeMaterials.Length == 0)
         {
-            Debug.LogWarning("Monolith: no se pudo colocar ninguna runa sobre la superficie. Revisa el collider o 'faceToward'.");
+            Debug.LogWarning($"Monolith: no se pudo colocar ninguna runa. Rayos que no tocan la roca: {missed}; " +
+                             $"descartadas por inclinación: {tilted} (mejor alineación {bestAlignment:F2}, mínimo {minSurfaceAlignment:F2}). " +
+                             "Prueba con 'Face Yaw Offset', 'Min Surface Alignment' o 'Vertical Position'.");
             return;
         }
 
@@ -464,6 +495,52 @@ public class Monolith : MonoBehaviour
         _light.intensity = 0f;
         _light.shadows = LightShadows.None;
         _light.enabled = false;
+    }
+
+    /// <summary>
+    /// Rayo contra los triángulos de la malla (Möller-Trumbore). Devuelve el impacto más cercano
+    /// con la normal orientada hacia el origen del rayo.
+    /// </summary>
+    private static bool RaycastTriangles(Ray ray, Vector3[] verts, int[] tris, out Vector3 point, out Vector3 normal)
+    {
+        float best = float.MaxValue;
+        point = Vector3.zero;
+        normal = Vector3.up;
+        bool found = false;
+
+        for (int t = 0; t + 2 < tris.Length; t += 3)
+        {
+            Vector3 v0 = verts[tris[t]];
+            Vector3 e1 = verts[tris[t + 1]] - v0;
+            Vector3 e2 = verts[tris[t + 2]] - v0;
+
+            Vector3 p = Vector3.Cross(ray.direction, e2);
+            float det = Vector3.Dot(e1, p);
+            if (Mathf.Abs(det) < 1e-8f) continue;
+
+            float inv = 1f / det;
+            Vector3 tv = ray.origin - v0;
+            float u = Vector3.Dot(tv, p) * inv;
+            if (u < 0f || u > 1f) continue;
+
+            Vector3 q = Vector3.Cross(tv, e1);
+            float w = Vector3.Dot(ray.direction, q) * inv;
+            if (w < 0f || u + w > 1f) continue;
+
+            float dist = Vector3.Dot(e2, q) * inv;
+            if (dist <= 0f || dist >= best) continue;
+
+            best = dist;
+            found = true;
+            normal = Vector3.Cross(e1, e2).normalized;
+        }
+
+        if (found)
+        {
+            point = ray.origin + ray.direction * best;
+            if (Vector3.Dot(normal, ray.direction) > 0f) normal = -normal;
+        }
+        return found;
     }
 
     /// <summary>Quad centrado que muestra exactamente el rectángulo de una runa de la hoja.</summary>
