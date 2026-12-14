@@ -7,6 +7,7 @@ using UnityEngine;
 public class DashAfterimage : MonoBehaviour
 {
     private Material[] _materials;
+    private Mesh[] _bakedMeshes;
     private Color _color;
     private float _lifetime;
     private float _age;
@@ -14,7 +15,10 @@ public class DashAfterimage : MonoBehaviour
 
     private static Shader _shader;
 
-    /// <summary>Crea una imagen residual a partir de todos los MeshRenderer visibles del origen.</summary>
+    /// <summary>
+    /// Crea una imagen residual a partir de todas las mallas visibles del origen
+    /// (MeshRenderer y SkinnedMeshRenderer: estas últimas se congelan en su pose actual).
+    /// </summary>
     public static void Spawn(GameObject source, Color color, float lifetime)
     {
         if (_shader == null) _shader = Shader.Find("Sprites/Default");
@@ -25,6 +29,7 @@ public class DashAfterimage : MonoBehaviour
         root.transform.localScale = source.transform.lossyScale;
 
         var mats = new System.Collections.Generic.List<Material>();
+        var baked = new System.Collections.Generic.List<Mesh>();
 
         foreach (MeshFilter mf in source.GetComponentsInChildren<MeshFilter>())
         {
@@ -52,6 +57,37 @@ public class DashAfterimage : MonoBehaviour
             mats.Add(m);
         }
 
+        // Personajes con esqueleto: se "fotografía" la pose actual en una malla estática
+        foreach (SkinnedMeshRenderer smr in source.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            if (!smr.enabled || smr.sharedMesh == null) continue;
+
+            Mesh snapshot = new Mesh();
+            smr.BakeMesh(snapshot, true);
+            baked.Add(snapshot);
+
+            GameObject part = new GameObject("Parte");
+            part.transform.SetParent(root.transform, false);
+            part.transform.position = smr.transform.position;
+            part.transform.rotation = smr.transform.rotation;
+            // La malla ya incluye la escala del transform: solo se compensa la escala del padre
+            part.transform.localScale = new Vector3(
+                SafeDiv(1f, root.transform.localScale.x),
+                SafeDiv(1f, root.transform.localScale.y),
+                SafeDiv(1f, root.transform.localScale.z));
+
+            part.AddComponent<MeshFilter>().sharedMesh = snapshot;
+            MeshRenderer pr = part.AddComponent<MeshRenderer>();
+            pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            pr.receiveShadows = false;
+
+            Material m = new Material(_shader) { color = color };
+            var all = new Material[Mathf.Max(1, snapshot.subMeshCount)];
+            for (int i = 0; i < all.Length; i++) all[i] = m;
+            pr.sharedMaterials = all;
+            mats.Add(m);
+        }
+
         if (mats.Count == 0)
         {
             Destroy(root);
@@ -60,6 +96,7 @@ public class DashAfterimage : MonoBehaviour
 
         DashAfterimage a = root.AddComponent<DashAfterimage>();
         a._materials = mats.ToArray();
+        a._bakedMeshes = baked.ToArray();
         a._color = color;
         a._lifetime = Mathf.Max(0.05f, lifetime);
         a._startScale = root.transform.localScale;
@@ -87,8 +124,12 @@ public class DashAfterimage : MonoBehaviour
 
     void OnDestroy()
     {
-        if (_materials == null) return;
-        foreach (Material m in _materials)
-            if (m != null) Destroy(m);
+        if (_materials != null)
+            foreach (Material m in _materials)
+                if (m != null) Destroy(m);
+
+        if (_bakedMeshes != null)
+            foreach (Mesh mesh in _bakedMeshes)
+                if (mesh != null) Destroy(mesh);
     }
 }

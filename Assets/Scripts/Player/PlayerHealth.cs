@@ -20,13 +20,21 @@ public class PlayerHealth : MonoBehaviour
     private PlayerMovement _movement;
     private bool _isInvincible;
     private Vector3 _initialPosition;
-    private Renderer _playerRenderer;
+    private Renderer[] _playerRenderers;
+    private PlayerAnimator _animator;
 
     void Start()
     {
         _controller = GetComponent<CharacterController>();
         _movement = GetComponent<PlayerMovement>();
-        _playerRenderer = GetComponentInChildren<Renderer>();
+        _animator = GetComponent<PlayerAnimator>();
+
+        // Solo las mallas del personaje (no partículas ni estelas)
+        var renderers = new System.Collections.Generic.List<Renderer>();
+        foreach (Renderer r in GetComponentsInChildren<Renderer>())
+            if (r is MeshRenderer || r is SkinnedMeshRenderer)
+                renderers.Add(r);
+        _playerRenderers = renderers.ToArray();
 
         // Guardar posición inicial para reset por lava
         _initialPosition = transform.position;
@@ -51,6 +59,9 @@ public class PlayerHealth : MonoBehaviour
             {
                 _movement.ApplyKnockback(knockbackDirection, knockbackForce, knockbackUpForce);
             }
+
+            if (_animator != null)
+                _animator.PlayHit();
 
             // Iniciar invencibilidad con parpadeo visual
             StartCoroutine(InvincibilitySequence());
@@ -119,17 +130,24 @@ public class PlayerHealth : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < invincibilityDuration)
         {
-            if (_playerRenderer != null)
-                _playerRenderer.enabled = !_playerRenderer.enabled;
+            SetRenderersVisible(!_renderersVisible);
 
             yield return new WaitForSeconds(blinkRate);
             elapsed += blinkRate;
         }
 
         // Asegurar que el renderer quede visible al terminar
-        if (_playerRenderer != null)
-            _playerRenderer.enabled = true;
+        SetRenderersVisible(true);
 
         _isInvincible = false;
+    }
+
+    private bool _renderersVisible = true;
+
+    private void SetRenderersVisible(bool visible)
+    {
+        _renderersVisible = visible;
+        foreach (Renderer r in _playerRenderers)
+            if (r != null) r.enabled = visible;
     }
 }

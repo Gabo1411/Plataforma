@@ -16,6 +16,8 @@ public class PlayerMovement : MonoBehaviour
     public float DashReadiness => dashCooldown <= 0f ? 1f : 1f - Mathf.Clamp01(_dashCooldownTimer / dashCooldown);
     /// <summary>True mientras la gravedad está invertida (el jugador "camina" por el techo).</summary>
     public bool IsGravityInverted => _gravityInverted;
+    /// <summary>Velocidad vertical respecto a "arriba" del personaje: positiva al alejarse del suelo (sea suelo o techo).</summary>
+    public float UpwardSpeed => _velocity.y * GravitySign;
     public float HorizontalSpeed => _controller != null ?
         new Vector3(_controller.velocity.x, 0f, _controller.velocity.z).magnitude : 0f;
 
