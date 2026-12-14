@@ -3,20 +3,22 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// Indicadores de habilidades en la parte baja de la pantalla. Cada habilidad es un engarce de piedra
-/// con la runa del monolito grabada en el centro:
-///  - Dash: un anillo se rellena mientras se recarga; al terminar, la runa se enciende y una onda lo avisa.
-///  - Gravedad: bloqueada (runa apagada) hasta tocar el monolito; después la runa se da la vuelta
-///    cuando la gravedad está invertida, y los bordes de la pantalla se tiñen de violeta mientras dura.
-/// Se construye por código (ver UIManager) y se actualiza solo.
+/// Indicadores de habilidades en la parte baja de la pantalla. Una pieza de piedra con dos engarces,
+/// cada uno con la runa del monolito grabada:
+///  - Dash: un filete cian se rellena mientras se recarga; al terminar, la runa recupera su luz.
+///  - Gravedad: la runa es una flecha hacia abajo; al invertir la gravedad se da la vuelta. Bloqueada
+///    hasta tocar el monolito (runa apagada).
+/// Los estados se distinguen por la orientación de la runa, el filete, el nombre y una luz muy tenue;
+/// no hay efectos grandes. Se construye por código (ver UIManager) y se actualiza solo.
 /// </summary>
 public class AbilityHud : MonoBehaviour
 {
     private class Socket
     {
         public RectTransform root;
-        public Image plate, track, arc, glow, glyph, ping, keycap;
+        public Image disc, track, arc, glow, glyph, ping;
         public RectTransform glyphRt, pingRt;
+        public RectTransform keyPlate;
         public TMP_Text keyText, label;
         public Color color;
         public float punch;          // 1 al recibir un golpe de atención, baja a 0
@@ -24,13 +26,10 @@ public class AbilityHud : MonoBehaviour
         public float pop = 99f;      // segundos desde el encendido inicial
     }
 
-    private static readonly Color DashColor = new Color(0.37f, 0.82f, 1f, 1f);
-    private static readonly Color GravityColor = new Color(0.64f, 0.54f, 1f, 1f);
-    private static readonly Color PlateColor = new Color(0.045f, 0.055f, 0.08f, 0.86f);
-    private static readonly Color DimGlyph = new Color(0.55f, 0.6f, 0.7f, 1f);
+    private static readonly Color DiscColor = new Color(0.055f, 0.065f, 0.092f, 1f);
 
-    private const float SocketSize = 84f;
-    private const float PingDuration = 0.5f;
+    private const float SocketSize = 66f;
+    private const float PingDuration = 0.55f;
 
     private Socket _dash;
     private Socket _gravity;
@@ -45,6 +44,7 @@ public class AbilityHud : MonoBehaviour
     private float _flipPulse;
     private float _glyphAngle;
     private float _edgeAlpha;
+    private float _invertedBlend;   // 0 = gravedad normal, 1 = invertida (transición suave)
 
     /// <summary>Crea los indicadores dentro del canvas indicado.</summary>
     public static AbilityHud Build(Transform canvas, TMP_FontAsset font, PlayerMovement player)
@@ -60,21 +60,23 @@ public class AbilityHud : MonoBehaviour
         AbilityHud hud = root.AddComponent<AbilityHud>();
         hud._player = player;
 
-        // Tinte de los bordes de la pantalla: avisa de que la gravedad está invertida
+        // Tinte muy suave en los bordes de la pantalla mientras la gravedad está invertida
         hud._edgeTint = UIFactory.CreateImage("Gravedad_Bordes", root.transform, new Vector2(0.5f, 0.5f), Vector2.zero,
             Vector2.zero, UIFactory.VignetteSprite(), Color.clear);
-        RectTransform et = hud._edgeTint.rectTransform;
-        et.anchorMin = Vector2.zero;
-        et.anchorMax = Vector2.one;
-        et.offsetMin = Vector2.zero;
-        et.offsetMax = Vector2.zero;
+        UIArt.Stretch(hud._edgeTint.rectTransform);
 
-        hud._dash = hud.CreateSocket(root.transform, font, "Dash", new Vector2(-66f, 98f), "Ctrl", RuneAtlas.Dash, DashColor);
-        hud._gravity = hud.CreateSocket(root.transform, font, "Gravedad", new Vector2(66f, 98f), "E", RuneAtlas.Gravity, GravityColor);
+        // Pieza de piedra que sostiene los dos engarces
+        Vector2 anchor = new Vector2(0.5f, 0f);
+        UIArt.Plate("Consola", root.transform, anchor, new Vector2(0f, 76f), new Vector2(262f, 112f),
+            new Color(UITheme.Basalt.r, UITheme.Basalt.g, UITheme.Basalt.b, 0.9f),
+            new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.5f));
+
+        hud._dash = hud.CreateSocket(root.transform, "Dash", new Vector2(-62f, 92f), "Ctrl", RuneAtlas.Dash, UITheme.DashCyan);
+        hud._gravity = hud.CreateSocket(root.transform, "Gravedad", new Vector2(62f, 92f), "E", RuneAtlas.Gravity, UITheme.GravityViolet);
         return hud;
     }
 
-    private Socket CreateSocket(Transform parent, TMP_FontAsset font, string name, Vector2 position, string key, int rune, Color color)
+    private Socket CreateSocket(Transform parent, string name, Vector2 position, string key, int rune, Color color)
     {
         Vector2 anchor = new Vector2(0.5f, 0f);
         Vector2 mid = new Vector2(0.5f, 0.5f);
@@ -82,35 +84,40 @@ public class AbilityHud : MonoBehaviour
 
         s.root = UIFactory.CreateRect(name, parent, anchor, position, new Vector2(SocketSize, SocketSize));
 
-        s.glow = UIFactory.CreateImage("Halo", s.root, mid, Vector2.zero, new Vector2(150f, 150f), UIFactory.GlowSprite(), Color.clear);
-        s.plate = UIFactory.CreateImage("Piedra", s.root, mid, Vector2.zero, new Vector2(SocketSize, SocketSize), UIFactory.CircleSprite(), PlateColor);
-        s.track = UIFactory.CreateImage("Pista", s.root, mid, Vector2.zero, new Vector2(SocketSize - 2f, SocketSize - 2f), UIFactory.RingSprite(), new Color(1f, 1f, 1f, 0.12f));
+        // Sombra bajo el engarce, para que parezca hundido en la piedra
+        UIFactory.CreateImage("Sombra", s.root, mid, new Vector2(0f, -2f), new Vector2(SocketSize + 10f, SocketSize + 10f),
+            UIFactory.GlowSprite(), new Color(0f, 0f, 0f, 0.55f));
 
-        s.arc = UIFactory.CreateImage("Recarga", s.root, mid, Vector2.zero, new Vector2(SocketSize - 2f, SocketSize - 2f), UIFactory.RingSprite(), color);
+        s.glow = UIFactory.CreateImage("Halo", s.root, mid, Vector2.zero, new Vector2(78f, 78f), UIFactory.GlowSprite(), Color.clear);
+        s.disc = UIFactory.CreateImage("Disco", s.root, mid, Vector2.zero, new Vector2(SocketSize, SocketSize), UIArt.Disc(), DiscColor);
+        s.track = UIFactory.CreateImage("Ranura", s.root, mid, Vector2.zero, new Vector2(SocketSize - 9f, SocketSize - 9f), UIArt.ThinRing(),
+            new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.7f));
+
+        s.arc = UIFactory.CreateImage("Recarga", s.root, mid, Vector2.zero, new Vector2(SocketSize - 9f, SocketSize - 9f), UIArt.ThinRing(), color);
         s.arc.type = Image.Type.Filled;
         s.arc.fillMethod = Image.FillMethod.Radial360;
         s.arc.fillOrigin = (int)Image.Origin360.Top;
         s.arc.fillClockwise = true;
 
-        s.ping = UIFactory.CreateImage("Onda", s.root, mid, Vector2.zero, new Vector2(SocketSize, SocketSize), UIFactory.RingSprite(), Color.clear);
+        s.ping = UIFactory.CreateImage("Onda", s.root, mid, Vector2.zero, new Vector2(SocketSize - 9f, SocketSize - 9f), UIArt.ThinRing(), Color.clear);
         s.pingRt = s.ping.rectTransform;
 
-        s.glyph = UIFactory.CreateImage("Runa", s.root, mid, Vector2.zero, new Vector2(46f, 46f), RuneAtlas.Get(rune), Color.white);
+        s.glyph = UIFactory.CreateImage("Runa", s.root, mid, Vector2.zero, new Vector2(40f, 40f), RuneAtlas.Get(rune), Color.white);
         s.glyph.preserveAspect = true;
         s.glyphRt = s.glyph.rectTransform;
 
-        // Tecla: pequeña etiqueta apoyada en el borde inferior del engarce
-        float keyWidth = key.Length > 1 ? 50f : 30f;
-        s.keycap = UIFactory.CreateImage("Tecla", s.root, mid, new Vector2(0f, -SocketSize * 0.5f - 2f), new Vector2(keyWidth, 24f),
-            UIFactory.RoundedSprite(), new Color(0.93f, 0.95f, 1f, 0.95f));
-        s.keycap.type = Image.Type.Sliced;
-        s.keycap.pixelsPerUnitMultiplier = 3f;
-        s.keyText = UIFactory.CreateText("TeclaTexto", s.keycap.transform, font, key, 16f, new Color(0.08f, 0.09f, 0.13f, 1f),
-            mid, Vector2.zero, new Vector2(keyWidth, 24f), FontStyles.Bold);
+        // Tecla: pequeña pieza de piedra apoyada en el borde inferior del engarce
+        float keyWidth = key.Length > 1 ? 46f : 26f;
+        s.keyPlate = UIArt.Plate("Tecla", s.root, mid, new Vector2(0f, -SocketSize * 0.5f - 3f), new Vector2(keyWidth, 20f),
+            UITheme.BasaltRaised, null, true, 0f, 2.4f);
+        TMP_Text keyText = UIFactory.CreateText("Texto", s.keyPlate, UITheme.Font, key, 14f, UITheme.Ivory, mid, new Vector2(0f, 0.5f), new Vector2(keyWidth, 20f));
+        UITheme.Style(keyText, 14f, UITheme.Ivory, 3f);
+        s.keyText = keyText;
 
-        s.label = UIFactory.CreateText("Nombre", s.root, font, name, 16f, new Color(1f, 1f, 1f, 0.78f),
-            mid, new Vector2(0f, -SocketSize * 0.5f - 28f), new Vector2(150f, 24f));
-        UIFactory.AddShadow(s.label, 0.7f, 1.5f);
+        TMP_Text label = UIFactory.CreateText("Nombre", s.root, UITheme.Font, name, 15f, UITheme.IvoryDim, mid,
+            new Vector2(0f, -SocketSize * 0.5f - 27f), new Vector2(120f, 22f));
+        UITheme.Style(label, 15f, UITheme.IvoryDim, 4f);
+        s.label = label;
         return s;
     }
 
@@ -141,28 +148,27 @@ public class AbilityHud : MonoBehaviour
         bool isReady = ready >= 0.999f;
         bool dashing = _player.IsDashing;
 
-        // Eventos: se usó el dash (golpe) y terminó la recarga (onda)
+        // Eventos: se usó el dash (golpe leve) y terminó la recarga (onda fina)
         if (dashing && !_wasDashing) s.punch = 1f;
-        if (isReady && !_wasDashReady) { s.pingTime = 0f; s.punch = Mathf.Max(s.punch, 0.5f); }
+        if (isReady && !_wasDashReady) { s.pingTime = 0f; s.punch = Mathf.Max(s.punch, 0.4f); }
         _wasDashing = dashing;
         _wasDashReady = isReady;
 
         s.arc.fillAmount = ready;
-        s.arc.color = isReady ? s.color : new Color(s.color.r, s.color.g, s.color.b, 0.9f);
-        s.track.color = new Color(1f, 1f, 1f, isReady ? 0f : 0.14f);
+        s.arc.color = new Color(s.color.r, s.color.g, s.color.b, isReady ? 0.85f : 0.8f);
+        s.track.color = new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, isReady ? 0.25f : 0.7f);
 
-        Color glyph = isReady ? Color.Lerp(Color.white, s.color, 0.25f) : Color.Lerp(DimGlyph, s.color, 0.3f);
-        glyph.a = isReady ? 1f : 0.42f;
+        Color glyph = isReady ? Color.Lerp(UITheme.Ivory, s.color, 0.4f) : Color.Lerp(UITheme.Ash, s.color, 0.25f);
+        glyph.a = isReady ? 1f : 0.4f;
         s.glyph.color = glyph;
 
-        float glow = isReady ? 0.2f + 0.07f * Mathf.Sin(_time * 3f) : 0f;
+        float glow = isReady ? 0.09f + 0.025f * Mathf.Sin(_time * 2.2f) : 0f;
         s.glow.color = new Color(s.color.r, s.color.g, s.color.b, glow);
-        s.plate.color = PlateColor;
-        s.keyText.alpha = 1f;
-        s.keycap.color = new Color(0.93f, 0.95f, 1f, isReady ? 0.95f : 0.5f);
-        s.label.alpha = isReady ? 0.8f : 0.5f;
+        s.disc.color = DiscColor;
+        SetKey(s, isReady ? 1f : 0.5f);
+        s.label.alpha = isReady ? 0.72f : 0.42f;
 
-        ApplySocketMotion(s, dt, 1f);
+        ApplySocketMotion(s, dt);
     }
 
     // ------------------------------------------------------------------
@@ -176,75 +182,90 @@ public class AbilityHud : MonoBehaviour
         bool unlocked = gm != null && gm.PowerUnlocked;
         bool inverted = unlocked && _player.IsGravityInverted;
 
-        // Evento: el poder acaba de desbloquearse (la runa se enciende con un golpe de luz)
+        // Evento: el poder acaba de desbloquearse (la runa se enciende)
         if (unlocked && !_wasUnlocked)
         {
             s.pop = 0f;
             s.pingTime = 0f;
-            s.punch = 1f;
+            s.punch = 0.6f;
         }
         _wasUnlocked = unlocked;
 
-        // Evento: cambio de gravedad (onda, golpe y destello en los bordes)
+        // Evento: cambio de gravedad (onda fina, golpe leve y un destello suave en los bordes)
         if (unlocked && inverted != _wasInverted)
         {
             s.pingTime = 0f;
-            s.punch = 1f;
+            s.punch = 0.7f;
             _flipPulse = 1f;
         }
         _wasInverted = inverted;
         s.pop += dt;
+        _invertedBlend = Mathf.MoveTowards(_invertedBlend, inverted ? 1f : 0f, dt * 3.5f);
 
         if (!unlocked)
         {
             s.arc.fillAmount = 0f;
-            s.track.color = new Color(1f, 1f, 1f, 0.1f);
-            s.glyph.color = new Color(DimGlyph.r, DimGlyph.g, DimGlyph.b, 0.2f);
+            s.track.color = new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.55f);
+            s.glyph.color = new Color(UITheme.Ash.r, UITheme.Ash.g, UITheme.Ash.b, 0.24f);
             s.glow.color = Color.clear;
-            s.plate.color = new Color(PlateColor.r * 0.8f, PlateColor.g * 0.8f, PlateColor.b * 0.8f, 0.7f);
+            s.disc.color = new Color(DiscColor.r * 0.85f, DiscColor.g * 0.85f, DiscColor.b * 0.85f, 1f);
             s.keyText.text = "?";
-            s.keycap.color = new Color(0.93f, 0.95f, 1f, 0.35f);
-            s.keyText.alpha = 0.6f;
+            SetKey(s, 0.4f);
             s.label.text = "Bloqueada";
-            s.label.alpha = 0.4f;
+            s.label.alpha = 0.38f;
             _glyphAngle = 0f;
-            ApplySocketMotion(s, dt, 1f);
+            ApplySocketMotion(s, dt);
             return;
         }
 
         float ready = _player.GravityReadiness;
         bool isReady = ready >= 0.999f;
 
+        // El filete está siempre completo salvo durante la breve espera entre cambios;
+        // cuando la gravedad está invertida se queda más vivo
         s.arc.fillAmount = ready;
-        s.arc.color = new Color(s.color.r, s.color.g, s.color.b, isReady ? 1f : 0.9f);
-        s.track.color = new Color(1f, 1f, 1f, isReady ? 0f : 0.14f);
+        s.arc.color = new Color(s.color.r, s.color.g, s.color.b, Mathf.Lerp(0.38f, 0.9f, _invertedBlend));
+        s.track.color = new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.7f);
 
         // La runa se da la vuelta con la gravedad
-        _glyphAngle = Mathf.MoveTowardsAngle(_glyphAngle, inverted ? 180f : 0f, 700f * dt * (0.4f + 0.6f * Mathf.Abs(Mathf.DeltaAngle(_glyphAngle, inverted ? 180f : 0f)) / 180f + 0.2f));
+        float target = inverted ? 180f : 0f;
+        float remaining = Mathf.Abs(Mathf.DeltaAngle(_glyphAngle, target));
+        _glyphAngle = Mathf.MoveTowardsAngle(_glyphAngle, target, 700f * dt * (0.4f + 0.6f * remaining / 180f + 0.2f));
 
-        Color glyph = Color.Lerp(Color.white, s.color, inverted ? 0.55f : 0.2f);
-        glyph.a = isReady ? 1f : 0.55f;
+        Color glyph = Color.Lerp(UITheme.Ivory, s.color, Mathf.Lerp(0.2f, 0.5f, _invertedBlend));
+        glyph.a = isReady ? 1f : 0.6f;
         s.glyph.color = glyph;
 
-        float baseGlow = inverted ? 0.34f + 0.1f * Mathf.Sin(_time * 3.2f) : 0.14f;
+        // Luz muy tenue: apenas se nota con la gravedad normal y algo más con la invertida
+        float baseGlow = Mathf.Lerp(0.03f, 0.1f + 0.025f * Mathf.Sin(_time * 2.6f), _invertedBlend);
         float pop = Mathf.Clamp01(1f - s.pop / 0.9f);
-        s.glow.color = new Color(s.color.r, s.color.g, s.color.b, Mathf.Clamp01(baseGlow + pop * 0.6f));
-        s.plate.color = inverted
-            ? Color.Lerp(PlateColor, new Color(0.18f, 0.12f, 0.35f, 0.92f), 0.8f)
-            : PlateColor;
+        s.glow.color = new Color(s.color.r, s.color.g, s.color.b, Mathf.Clamp01(baseGlow + pop * 0.2f));
+        s.disc.color = Color.Lerp(DiscColor, new Color(0.1f, 0.085f, 0.18f, 1f), _invertedBlend * 0.9f);
 
         s.keyText.text = "E";
-        s.keyText.alpha = 1f;
-        s.keycap.color = new Color(0.93f, 0.95f, 1f, isReady ? 0.95f : 0.5f);
+        SetKey(s, isReady ? 1f : 0.5f);
         s.label.text = inverted ? "Invertida" : "Gravedad";
-        s.label.alpha = inverted ? 1f : 0.8f;
+        s.label.alpha = Mathf.Lerp(0.72f, 0.95f, _invertedBlend);
 
-        ApplySocketMotion(s, dt, 1f);
+        ApplySocketMotion(s, dt);
         if (s.pop < 0.6f)
         {
-            // Al desbloquearse, la runa nace grande y se asienta
+            // Al desbloquearse, la runa nace algo mayor y se asienta
             float k = s.pop / 0.6f;
-            s.glyphRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.7f, 1f, EaseOutBack(k));
+            s.glyphRt.localScale = Vector3.one * Mathf.LerpUnclamped(1.35f, 1f, EaseOutBack(k));
+        }
+    }
+
+    private static void SetKey(Socket s, float alpha)
+    {
+        Color c = UITheme.Ivory;
+        c.a = alpha;
+        s.keyText.color = c;
+        foreach (Image img in s.keyPlate.GetComponentsInChildren<Image>())
+        {
+            Color ic = img.color;
+            ic.a = img.name == "Sombra" ? 0.4f * alpha : (img.name == "Bisel" ? alpha : (img.name == "Piedra" ? 0.55f + 0.45f * alpha : ic.a));
+            img.color = ic;
         }
     }
 
@@ -252,18 +273,18 @@ public class AbilityHud : MonoBehaviour
     // COMUNES
     // ------------------------------------------------------------------
 
-    /// <summary>Golpe de escala, onda expansiva y giro de la runa.</summary>
-    private void ApplySocketMotion(Socket s, float dt, float scale)
+    /// <summary>Golpe de escala leve, onda fina y giro de la runa.</summary>
+    private void ApplySocketMotion(Socket s, float dt)
     {
         s.punch = Mathf.MoveTowards(s.punch, 0f, dt * 5f);
-        s.root.localScale = Vector3.one * (scale * (1f - 0.1f * s.punch * s.punch));
+        s.root.localScale = Vector3.one * (1f - 0.06f * s.punch * s.punch);
 
         s.pingTime += dt;
         float p = Mathf.Clamp01(s.pingTime / PingDuration);
         if (p < 1f)
         {
-            s.pingRt.localScale = Vector3.one * Mathf.Lerp(1f, 1.75f, 1f - (1f - p) * (1f - p));
-            s.ping.color = new Color(s.color.r, s.color.g, s.color.b, 0.85f * (1f - p));
+            s.pingRt.localScale = Vector3.one * Mathf.Lerp(1f, 1.5f, 1f - (1f - p) * (1f - p));
+            s.ping.color = new Color(s.color.r, s.color.g, s.color.b, 0.5f * (1f - p));
         }
         else
         {
@@ -276,13 +297,12 @@ public class AbilityHud : MonoBehaviour
 
     private void UpdateEdgeTint(float dt)
     {
-        bool inverted = _wasInverted;
-        float target = inverted ? 0.17f + 0.03f * Mathf.Sin(_time * 2.4f) : 0f;
-        _edgeAlpha = Mathf.Lerp(_edgeAlpha, target, 1f - Mathf.Exp(-6f * dt));
+        float target = 0.055f * _invertedBlend;
+        _edgeAlpha = Mathf.Lerp(_edgeAlpha, target, 1f - Mathf.Exp(-5f * dt));
 
-        _flipPulse = Mathf.MoveTowards(_flipPulse, 0f, dt * 2.6f);
-        float alpha = _edgeAlpha + 0.4f * _flipPulse * _flipPulse;
-        Color c = GravityColor;
+        _flipPulse = Mathf.MoveTowards(_flipPulse, 0f, dt * 2.2f);
+        float alpha = _edgeAlpha + 0.13f * _flipPulse * _flipPulse;
+        Color c = UITheme.GravityViolet;
         _edgeTint.color = new Color(c.r, c.g, c.b, Mathf.Clamp01(alpha));
     }
 

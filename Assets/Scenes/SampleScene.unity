@@ -742,7 +742,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00011
+    FieldOfView: 40.00012
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -768,7 +768,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 166158925}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.09665606, y: 0.9033435, z: 0.29498568, w: -0.29599276}
+  m_LocalRotation: {x: 0.0029508776, y: 0.9502446, z: 0.009005816, w: -0.31136057}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -1575,7 +1575,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00011
+    FieldOfView: 40.00012
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -1601,7 +1601,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 241769966}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.091270395, y: 0.90854627, z: 0.2785491, w: -0.29769754}
+  m_LocalRotation: {x: -0.0026981544, y: 0.9502516, z: -0.008234512, w: -0.31136298}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2035,7 +2035,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: -2.5, z: -4}
+  m_FollowOffset: {x: 0, y: 0.4, z: -7.44}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1
@@ -2150,7 +2150,7 @@ Camera:
     height: 1
   near clip plane: 0.1
   far clip plane: 5000
-  field of view: 40.00011
+  field of view: 40.00012
   orthographic: 0
   orthographic size: 10
   m_Depth: -1
@@ -2176,8 +2176,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.09665452, y: 0.903345, z: 0.29497927, w: -0.2959949}
-  m_LocalPosition: {x: -78.312935, y: 44.68369, z: 8.305204}
+  m_LocalRotation: {x: 0.0029508786, y: 0.9502446, z: 0.009005818, w: -0.31136054}
+  m_LocalPosition: {x: -75.03708, y: 46.274002, z: 12.767323}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -3208,7 +3208,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00011
+    FieldOfView: 40.00012
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -3234,7 +3234,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 569202079}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.08584031, y: 0.91346264, z: 0.261977, w: -0.2993084}
+  m_LocalRotation: {x: -0.008361264, y: 0.9499447, z: -0.025517832, w: -0.31126225}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -5231,10 +5231,6 @@ MonoBehaviour:
   loseMessageText: {fileID: 113648527}
   loseRestartButton: {fileID: 1995243465}
   powerMessageDuration: 5
-  heartSize: 44
-  heartSpacing: 8
-  heartFullColor: {r: 0.95, g: 0.22, b: 0.3, a: 1}
-  heartEmptyColor: {r: 0.18, g: 0.1, b: 0.12, a: 0.75}
 --- !u!4 &1015886197
 Transform:
   m_ObjectHideFlags: 0
@@ -6739,7 +6735,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: -2.5, z: -4}
+  m_FollowOffset: {x: 0, y: 0.4, z: -7.44}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1
@@ -8026,7 +8022,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_BindingMode: 5
-  m_FollowOffset: {x: 0, y: -2.5, z: -4}
+  m_FollowOffset: {x: 0, y: 0.4, z: -7.44}
   m_XDamping: 1
   m_YDamping: 1
   m_ZDamping: 1
@@ -8172,7 +8168,7 @@ MonoBehaviour:
   m_Follow: {fileID: 462934229}
   m_CommonLens: 1
   m_Lens:
-    FieldOfView: 40.00011
+    FieldOfView: 40.00012
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -8248,8 +8244,8 @@ MonoBehaviour:
     m_Radius: 1.75
   - m_Height: 5.27
     m_Radius: 10.26
-  - m_Height: -2.5
-    m_Radius: 4
+  - m_Height: 0.4
+    m_Radius: 7.44
   m_LegacyHeadingBias: 3.4028235e+38
   m_Rigs:
   - {fileID: 569202080}
@@ -8264,7 +8260,7 @@ Transform:
   m_GameObject: {fileID: 1855037796}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -77.07284, y: 43.374, z: 9.994366}
+  m_LocalPosition: {x: -75.03708, y: 46.274002, z: 12.767323}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

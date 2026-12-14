@@ -64,9 +64,8 @@ public class EndScreenView : MonoBehaviour
         }
     }
 
-    private static readonly Color Slab = new Color(0.1f, 0.115f, 0.15f, 1f);
-    private static readonly Color SlabEdge = new Color(0.2f, 0.23f, 0.3f, 1f);
-    private static readonly Color DimGlyph = new Color(0.55f, 0.62f, 0.75f, 0.17f);
+    private static readonly Color Slab = UITheme.BasaltRaised;
+    private static readonly Color DimGlyph = new Color(0.55f, 0.62f, 0.75f, 0.2f);
 
     private class Tile
     {
@@ -93,7 +92,10 @@ public class EndScreenView : MonoBehaviour
     private CanvasGroup _bodyGroup, _statsGroup;
     private RectTransform _titleRt, _statsRoot, _ledger, _buttonRt;
     private CanvasGroup _buttonGroup;
-    private Image _plate, _frame, _frameInner, _buttonImage;
+    private RectTransform _plateRoot;
+    private CanvasGroup _plateGroup;
+    private Image _buttonImage;
+    private RectTransform _buttonInlay;
     private readonly List<Image> _hearts = new List<Image>();
     private readonly List<Tile> _tiles = new List<Tile>();
     private TMP_FontAsset _font;
@@ -104,7 +106,6 @@ public class EndScreenView : MonoBehaviour
     private float _t;
     private bool _playing;
     private int _earned, _total, _lives, _maxLives;
-    private float _frameAt;
 
     // ------------------------------------------------------------------
     // CONSTRUCCIÓN
@@ -137,17 +138,19 @@ public class EndScreenView : MonoBehaviour
 
         // Título (a la izquierda, alineado arriba)
         _title = UIFactory.CreateText("Titulo", root, font, "", 80f, Color.white, new Vector2(0f, 0.5f), Vector2.zero,
-            new Vector2(660f, 200f), FontStyles.Bold);
+            new Vector2(660f, 200f));
         _titleRt = _title.rectTransform;
         PlaceLeft(_titleRt, new Vector2(Margin, TitleTop), new Vector2(660f, 200f), 1f);
+        UITheme.Style(_title, 78f, UITheme.Ivory, 0f, true);
         _title.alignment = TextAlignmentOptions.TopLeft;
-        _title.lineSpacing = -14f;
+        _title.lineSpacing = -6f;
         _title.enableWordWrapping = false;
-        UIFactory.AddShadow(_title, 0.5f, 3f);
 
         // Texto
-        _body = UIFactory.CreateText("Texto", root, font, "", 28f, new Color(0.93f, 0.95f, 1f, 0.8f), new Vector2(0f, 0.5f),
+        _body = UIFactory.CreateText("Texto", root, font, "", 28f, UITheme.IvoryDim, new Vector2(0f, 0.5f),
             Vector2.zero, new Vector2(520f, 120f));
+        UITheme.Style(_body, 27f, new Color(UITheme.Ivory.r, UITheme.Ivory.g, UITheme.Ivory.b, 0.78f), 0.5f);
+        _body.lineSpacing = 8f;
         PlaceLeft(_body.rectTransform, new Vector2(Margin, BodyTop), new Vector2(520f, 120f), 1f);
         _body.alignment = TextAlignmentOptions.TopLeft;
         _bodyGroup = _body.gameObject.AddComponent<CanvasGroup>();
@@ -159,17 +162,8 @@ public class EndScreenView : MonoBehaviour
 
         // Tablero de runas
         _ledger = UIFactory.CreateRect("Tablero", root, new Vector2(1f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
-        _plate = UIFactory.CreateImage("Placa", _ledger, Mid, Vector2.zero, Vector2.zero, UIFactory.RoundedSprite(), Color.white);
-        _plate.type = Image.Type.Sliced;
-        _plate.pixelsPerUnitMultiplier = 1.6f;
-        _frame = UIFactory.CreateImage("Marco", _ledger, Mid, Vector2.zero, Vector2.zero, UIFactory.RoundedSprite(), Color.clear);
-        _frame.type = Image.Type.Sliced;
-        _frame.pixelsPerUnitMultiplier = 1.6f;
-        _frameInner = UIFactory.CreateImage("MarcoInterior", _ledger, Mid, Vector2.zero, Vector2.zero, UIFactory.RoundedSprite(), Color.clear);
-        _frameInner.type = Image.Type.Sliced;
-        _frameInner.pixelsPerUnitMultiplier = 1.6f;
-
         _caption = UIFactory.CreateText("Contador", _ledger, font, "", 28f, Color.white, Mid, Vector2.zero, new Vector2(520f, 56f));
+        UITheme.Style(_caption, 28f, Color.white, 1f);
 
         // Botón de reiniciar (a la izquierda, bajo las estadísticas)
         if (restart != null)
@@ -177,22 +171,41 @@ public class EndScreenView : MonoBehaviour
             _buttonRt = restart.GetComponent<RectTransform>();
             PlaceLeft(_buttonRt, new Vector2(Margin, ButtonY), new Vector2(300f, 62f), 0.5f);
 
+            // Piedra tallada: la pieza se aclara al pasar el cursor
             ColorBlock colors = restart.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1f, 1f, 1f, 0.88f);
-            colors.pressedColor = new Color(0.75f, 0.75f, 0.75f, 1f);
-            colors.selectedColor = Color.white;
-            colors.fadeDuration = 0.08f;
+            colors.normalColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+            colors.highlightedColor = Color.white;
+            colors.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+            colors.selectedColor = new Color(0.9f, 0.9f, 0.9f, 1f);
+            colors.fadeDuration = 0.12f;
             restart.colors = colors;
 
             _buttonImage = _buttonRt.GetComponent<Image>();
+            if (_buttonImage != null)
+            {
+                _buttonImage.sprite = UIArt.PlateFill();
+                _buttonImage.type = Image.Type.Sliced;
+                _buttonImage.pixelsPerUnitMultiplier = 1.5f;
+                _buttonImage.color = UITheme.BasaltRaised;
+
+                Image bevel = UIFactory.CreateImage("Bisel", _buttonRt, Mid, Vector2.zero, Vector2.zero, UIArt.PlateBevel(), Color.white);
+                bevel.type = Image.Type.Sliced;
+                bevel.pixelsPerUnitMultiplier = 1.5f;
+                UIArt.Stretch(bevel.rectTransform);
+                Image inlay = UIFactory.CreateImage("Filete", _buttonRt, Mid, Vector2.zero, Vector2.zero, UIArt.PlateFrame(), Color.white);
+                inlay.type = Image.Type.Sliced;
+                inlay.pixelsPerUnitMultiplier = 1.5f;
+                UIArt.Stretch(inlay.rectTransform);
+                _buttonInlay = inlay.rectTransform;
+            }
+
             TMP_Text label = restart.GetComponentInChildren<TMP_Text>();
             if (label != null)
             {
                 label.text = "Jugar de nuevo";
-                label.fontSize = 28f;
-                label.fontStyle = FontStyles.Bold;
-                label.color = new Color(0.08f, 0.08f, 0.11f, 1f);
+                UITheme.Style(label, 27f, UITheme.Ivory, 1.5f);
+                label.alignment = TextAlignmentOptions.Center;
+                label.transform.SetAsLastSibling();
             }
 
             _buttonGroup = restart.GetComponent<CanvasGroup>();
@@ -238,12 +251,10 @@ public class EndScreenView : MonoBehaviour
         _title.color = _palette.title;
         _body.text = body;
 
-        if (_buttonImage != null)
+        if (_buttonInlay != null)
         {
-            _buttonImage.sprite = UIFactory.RoundedSprite();
-            _buttonImage.type = Image.Type.Sliced;
-            _buttonImage.pixelsPerUnitMultiplier = 1.5f;
-            _buttonImage.color = _palette.button;
+            Color a = _palette.accent;
+            _buttonInlay.GetComponent<Image>().color = new Color(a.r, a.g, a.b, 0.85f);
         }
 
         BuildStats(seconds);
@@ -262,22 +273,26 @@ public class EndScreenView : MonoBehaviour
 
         const float heart = 26f;
         const float step = 34f;
-        Color alive = new Color(0.95f, 0.25f, 0.32f, 1f);
-        Color lost = new Color(1f, 1f, 1f, 0.16f);
+        Color alive = UITheme.Life;
+        Color lost = new Color(1f, 1f, 1f, 0.14f);
         for (int i = 0; i < _maxLives; i++)
         {
+            Vector2 pos = new Vector2(heart * 0.5f + i * step, 0f);
+            UIFactory.CreateImage("Contorno_" + (i + 1), _statsRoot, new Vector2(0f, 0.5f), pos + new Vector2(0f, -1f),
+                new Vector2(heart + 5f, heart + 5f), UIFactory.HeartSprite(), new Color(0f, 0f, 0f, i < _lives ? 0.4f : 0f));
             Image h = UIFactory.CreateImage("Corazon_" + (i + 1), _statsRoot, new Vector2(0f, 0.5f),
-                new Vector2(heart * 0.5f + i * step, 0f), new Vector2(heart, heart), UIFactory.HeartSprite(), i < _lives ? alive : lost);
+                pos, new Vector2(heart, heart), UIFactory.HeartSprite(), i < _lives ? alive : lost);
             _hearts.Add(h);
         }
 
         float x = _maxLives * step + 8f;
-        _separator = UIFactory.CreateImage("Separador", _statsRoot, new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(2f, 24f), null,
-            new Color(1f, 1f, 1f, 0.22f));
+        _separator = UIFactory.CreateImage("Separador", _statsRoot, new Vector2(0f, 0.5f), new Vector2(x, 0f), new Vector2(1.5f, 22f), null,
+            new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.9f));
 
         int total = Mathf.Max(0, Mathf.FloorToInt(seconds));
-        _time = UIFactory.CreateText("Tiempo", _statsRoot, _font, $"{total / 60:00}:{total % 60:00}", 28f, new Color(1f, 1f, 1f, 0.78f),
+        _time = UIFactory.CreateText("Tiempo", _statsRoot, _font, UITheme.Digits($"{total / 60:00}:{total % 60:00}"), 28f, UITheme.IvoryDim,
             new Vector2(0f, 0.5f), new Vector2(x + 16f, 0f), new Vector2(160f, 36f));
+        UITheme.Style(_time, 28f, new Color(UITheme.Ivory.r, UITheme.Ivory.g, UITheme.Ivory.b, 0.8f), 1.5f);
         _time.alignment = TextAlignmentOptions.Left;
         _time.rectTransform.pivot = new Vector2(0f, 0.5f);
     }
@@ -287,7 +302,7 @@ public class EndScreenView : MonoBehaviour
         for (int i = _ledger.childCount - 1; i >= 0; i--)
         {
             Transform child = _ledger.GetChild(i);
-            if (child == _plate.transform || child == _frame.transform || child == _frameInner.transform || child == _caption.transform) continue;
+            if (child == _caption.transform) continue;
             Destroy(child.gameObject);
         }
         _tiles.Clear();
@@ -310,27 +325,19 @@ public class EndScreenView : MonoBehaviour
         _ledger.sizeDelta = new Vector2(w, h);
         _ledger.anchoredPosition = new Vector2(-(Margin + w * 0.5f), GridY);
 
-        Stretch(_plate.rectTransform, 0f);
-        _plate.color = new Color(0.02f, 0.025f, 0.04f, 0.6f);
-
-        // Marco dorado de la victoria al 100 %: borde exterior + interior del color de la placa
+        // Placa de piedra del tablero; con el final al 100 % lleva un filete dorado
         bool framed = _style == EndScreenStyle.Perfect;
-        Stretch(_frame.rectTransform, -4f);
-        Stretch(_frameInner.rectTransform, -1.5f);
-        _frame.color = Color.clear;
-        _frameInner.color = Color.clear;
-        _frame.transform.SetAsFirstSibling();
-        _frameInner.transform.SetSiblingIndex(1);
-        _plate.transform.SetSiblingIndex(2);
-        // El orden final: marco exterior, interior, placa
-        _frameInner.color = Color.clear;
+        Color inlay = framed ? new Color(_palette.accent.r, _palette.accent.g, _palette.accent.b, 0.9f)
+                             : new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.55f);
+        _plateRoot = UIArt.Plate("Placa", _ledger, Mid, Vector2.zero, new Vector2(w, h),
+            new Color(UITheme.Basalt.r * 0.8f, UITheme.Basalt.g * 0.8f, UITheme.Basalt.b * 0.8f, 0.92f), inlay);
+        _plateRoot.SetAsFirstSibling();
+        _plateGroup = _plateRoot.gameObject.AddComponent<CanvasGroup>();
 
         float spacing = _style == EndScreenStyle.Defeat ? 0.07f : (big ? 0.06f : 0.085f);
         float start = 0.55f;
         float outStart = start + _earned * spacing + 0.9f;
-        _frameAt = start + _total * spacing + 0.15f;
 
-        Sprite slabSprite = UIFactory.RoundedSprite();
         for (int i = 0; i < total; i++)
         {
             int r = i / cols;
@@ -344,15 +351,20 @@ public class EndScreenView : MonoBehaviour
             t.phase = i * 0.37f;
 
             t.root = UIFactory.CreateRect("Runa_" + (i + 1), _ledger, Mid, pos, new Vector2(tile, tile));
-            t.edge = UIFactory.CreateImage("Borde", t.root, Mid, Vector2.zero, Vector2.zero, slabSprite, SlabEdge);
-            t.edge.type = Image.Type.Sliced;
-            t.edge.pixelsPerUnitMultiplier = 2.6f;
-            Stretch(t.edge.rectTransform, 0f);
-            t.slab = UIFactory.CreateImage("Piedra", t.root, Mid, Vector2.zero, Vector2.zero, slabSprite, Slab);
+            // Casilla de piedra: relleno, bisel de luz y un filete que se enciende con la runa
+            t.slab = UIFactory.CreateImage("Piedra", t.root, Mid, Vector2.zero, Vector2.zero, UIArt.PlateFill(), Slab);
             t.slab.type = Image.Type.Sliced;
-            t.slab.pixelsPerUnitMultiplier = 2.6f;
-            Stretch(t.slab.rectTransform, 1.5f);
-            t.glow = UIFactory.CreateImage("Halo", t.root, Mid, Vector2.zero, new Vector2(tile * 1.6f, tile * 1.6f), UIFactory.GlowSprite(), Color.clear);
+            t.slab.pixelsPerUnitMultiplier = 2.3f;
+            Stretch(t.slab.rectTransform, 0f);
+            Image bevel = UIFactory.CreateImage("Bisel", t.root, Mid, Vector2.zero, Vector2.zero, UIArt.PlateBevel(), Color.white);
+            bevel.type = Image.Type.Sliced;
+            bevel.pixelsPerUnitMultiplier = 2.3f;
+            Stretch(bevel.rectTransform, 0f);
+            t.edge = UIFactory.CreateImage("Filete", t.root, Mid, Vector2.zero, Vector2.zero, UIArt.PlateFrame(), Color.clear);
+            t.edge.type = Image.Type.Sliced;
+            t.edge.pixelsPerUnitMultiplier = 2.3f;
+            Stretch(t.edge.rectTransform, 0f);
+            t.glow = UIFactory.CreateImage("Halo", t.root, Mid, Vector2.zero, new Vector2(tile * 1.5f, tile * 1.5f), UIFactory.GlowSprite(), Color.clear);
             t.glyph = UIFactory.CreateImage("Glifo", t.root, Mid, Vector2.zero, new Vector2(tile * 0.62f, tile * 0.62f), RuneAtlas.Decor(i), DimGlyph);
             t.glyph.preserveAspect = true;
             _tiles.Add(t);
@@ -410,7 +422,7 @@ public class EndScreenView : MonoBehaviour
 
         // Tablero
         _ledger.localScale = Vector3.one;
-        _plate.color = new Color(0.02f, 0.025f, 0.04f, 0.6f * P(0.2f, 0.4f));
+        if (_plateGroup != null) _plateGroup.alpha = P(0.2f, 0.4f);
 
         foreach (Tile t in _tiles)
             UpdateTile(t, defeat, perfect);
@@ -418,23 +430,8 @@ public class EndScreenView : MonoBehaviour
         // Contador: sube con las runas y queda fijo
         int ignited = 0;
         foreach (Tile t in _tiles) if (t.earned && _t >= t.igniteAt) ignited++;
-        _caption.text = $"<size=46><b>{ignited}</b></size> de {_total} monedas";
+        _caption.text = $"<size=48>{UITheme.Digits(ignited)}</size> de {UITheme.Digits(_total)} monedas";
         _caption.color = new Color(_palette.accent.r, _palette.accent.g, _palette.accent.b, P(0.4f, 0.3f) * (defeat ? 0.9f : 1f));
-
-        // Marco dorado (victoria al 100 %)
-        if (perfect)
-        {
-            float f = P(_frameAt, 0.6f);
-            Color gold = _palette.accent;
-            _frame.color = new Color(gold.r, gold.g, gold.b, 0.85f * f);
-            _frameInner.color = new Color(0.07f, 0.058f, 0.04f, f);
-            // el interior tapa el centro del marco exterior: queda solo un borde fino
-        }
-        else
-        {
-            _frame.color = Color.clear;
-            _frameInner.color = Color.clear;
-        }
     }
 
     private void UpdateTile(Tile t, bool defeat, bool perfect)
@@ -454,8 +451,9 @@ public class EndScreenView : MonoBehaviour
             Color ember = new Color(0.8f, 0.3f, 0.18f, 0.34f);
             glyph = Color.Lerp(ember, accent, flicker);
             glyph.a = Mathf.Lerp(0.34f, 1f, flicker);
-            t.slab.color = Color.Lerp(new Color(0.13f, 0.075f, 0.075f, 1f), _palette.slabLit, flicker);
-            t.edge.color = Color.Lerp(new Color(0.24f, 0.13f, 0.12f, 1f), accent * 0.7f, flicker);
+            t.slab.color = Color.Lerp(new Color(0.13f, 0.08f, 0.08f, 1f), _palette.slabLit, flicker);
+            Color embers = new Color(0.55f, 0.24f, 0.17f, 0.4f);
+            t.edge.color = Color.Lerp(embers, new Color(accent.r, accent.g, accent.b, 0.85f), flicker);
         }
         else
         {
@@ -466,7 +464,7 @@ public class EndScreenView : MonoBehaviour
             Color hot = Color.Lerp(accent, _palette.core, flash);
             glyph = Color.Lerp(DimGlyph, hot, ignite);
             t.slab.color = Color.Lerp(Slab, _palette.slabLit, ignite);
-            t.edge.color = Color.Lerp(SlabEdge, new Color(accent.r * 0.8f, accent.g * 0.7f, accent.b * 0.5f, 1f), ignite);
+            t.edge.color = new Color(accent.r, accent.g, accent.b, 0.8f * ignite);
         }
 
         t.glyph.color = glyph;

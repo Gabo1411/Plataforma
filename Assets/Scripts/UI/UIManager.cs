@@ -3,9 +3,9 @@ using UnityEngine.UI;
 using TMPro;
 
 /// <summary>
-/// Maneja toda la interfaz del juego: HUD (monedas, vidas)
-/// y paneles de victoria/derrota con temática de "salvar la isla".
-/// Usa TextMeshPro para los textos.
+/// Maneja toda la interfaz del juego: HUD (monedas, vidas, habilidades), los avisos del monolito
+/// y las pantallas de victoria/derrota. La presentación sigue una única dirección visual
+/// (piedra grabada, runas y tipografía Marcellus; ver UITheme y UIArt).
 /// </summary>
 public class UIManager : MonoBehaviour
 {
@@ -26,38 +26,57 @@ public class UIManager : MonoBehaviour
     public Button loseRestartButton;
 
     [Header("Aviso de poder")]
-    [Tooltip("Segundos que se muestra el aviso al desbloquear el poder.")]
+    [Tooltip("Segundos que se muestra el aviso del monolito.")]
     public float powerMessageDuration = 5f;
 
-    [Header("Corazones de vida")]
-    [Tooltip("Tamaño de cada corazón en píxeles de referencia.")]
-    public float heartSize = 44f;
-    public float heartSpacing = 8f;
-    public Color heartFullColor = new Color(0.95f, 0.22f, 0.3f, 1f);
-    public Color heartEmptyColor = new Color(0.18f, 0.1f, 0.12f, 0.75f);
+    private static readonly Color BrightGold = new Color(1f, 0.86f, 0.5f, 1f);
 
-    private static readonly Color GoldColor = new Color(1f, 0.88f, 0.4f, 1f);
+    // Piezas del HUD
+    private const float HudMargin = 28f;
+    private const float HudPlateHeight = 54f;
+    private const float HeartSize = 27f;
+    private const float HeartSpacing = 11f;
 
-    private TMP_Text _powerMessageText;
-    private TMP_Text _promptText;
-    private float _powerMessageTimer;
+    private InscriptionBanner _banner;
+    private InteractionPrompt _prompt;
 
+    private RectTransform _coinPlate;
+    private float _coinPunch;
+    private int _lastCoins = -1;
+
+    private RectTransform _heartsPlate;
     private Image[] _hearts = new Image[0];
+    private Image[] _heartOutlines = new Image[0];
+    private float[] _heartFlash = new float[0];
+    private int _lastLives = -1;
+
     private AbilityHud _hud;
     private EndScreenView _winScreen;
     private EndScreenView _loseScreen;
 
-    private TMP_FontAsset Font => coinsText != null ? coinsText.font : null;
+    private TMP_FontAsset Font => UITheme.Font != null ? UITheme.Font : (coinsText != null ? coinsText.font : null);
 
     void Update()
     {
-        if (_powerMessageText != null && _powerMessageText.gameObject.activeSelf)
+        // Pequeño golpe de la pieza de monedas al recoger una
+        if (_coinPlate != null)
         {
-            _powerMessageTimer -= Time.unscaledDeltaTime;
-            if (_powerMessageTimer <= 0f)
-                _powerMessageText.gameObject.SetActive(false);
+            _coinPunch = Mathf.MoveTowards(_coinPunch, 0f, Time.unscaledDeltaTime * 4.5f);
+            _coinPlate.localScale = Vector3.one * (1f + 0.05f * _coinPunch * _coinPunch);
+        }
+
+        // Un corazón perdido parpadea una vez y se apaga
+        for (int i = 0; i < _hearts.Length && i < _heartFlash.Length; i++)
+        {
+            if (_heartFlash[i] <= 0f) continue;
+            _heartFlash[i] = Mathf.MoveTowards(_heartFlash[i], 0f, Time.unscaledDeltaTime * 2.5f);
+            Color empty = HeartEmpty;
+            _hearts[i].color = Color.Lerp(empty, Color.white, _heartFlash[i] * 0.6f);
+            _hearts[i].rectTransform.localScale = Vector3.one * (1f + 0.25f * _heartFlash[i]);
         }
     }
+
+    private static readonly Color HeartEmpty = new Color(0.045f, 0.052f, 0.07f, 0.95f);
 
     void Start()
     {
@@ -65,12 +84,14 @@ public class UIManager : MonoBehaviour
         if (winPanel != null) winPanel.SetActive(false);
         if (losePanel != null) losePanel.SetActive(false);
 
-        // Mejoras visuales construidas por código
+        // Presentación construida por código
         SetupCanvasScaler();
-        _winScreen = EndScreenView.Build(winPanel, winMessageText, winRestartButton, Font);
-        _loseScreen = EndScreenView.Build(losePanel, loseMessageText, loseRestartButton, Font);
+        BuildCoinCounter();
         BuildHearts();
         BuildAbilityHud();
+        BuildMonolithMessages();
+        _winScreen = EndScreenView.Build(winPanel, winMessageText, winRestartButton, Font);
+        _loseScreen = EndScreenView.Build(losePanel, loseMessageText, loseRestartButton, Font);
 
         // Suscribirse a eventos del GameManager
         if (GameManager.Instance != null)
@@ -118,88 +139,64 @@ public class UIManager : MonoBehaviour
         }
     }
 
-    private void ShowPowerUnlockedMessage()
+    // ============================================================
+    // AVISOS DEL MONOLITO
+    // ============================================================
+
+    private void BuildMonolithMessages()
     {
-        ShowTimedMessage("PODER DESBLOQUEADO: GRAVEDAD INVERTIDA\nPulsa E (o clic derecho) para invertir la gravedad");
+        if (coinsText == null) return;
+        Transform canvas = coinsText.transform.parent;
+        _banner = InscriptionBanner.Build(canvas);
+        _prompt = InteractionPrompt.Build(canvas);
     }
 
     private void ShowRunesActivatedMessage()
     {
-        ShowTimedMessage("Las runas del monolito se han encendido...\nAcércate a él para despertar su poder");
+        if (_banner == null) return;
+        _banner.Show("Las runas han despertado", "Acércate al monolito", UITheme.RuneCyan, powerMessageDuration);
+    }
+
+    private void ShowPowerUnlockedMessage()
+    {
+        if (_banner == null) return;
+        // La runa central es la flecha de la gravedad, la misma del indicador de habilidades
+        _banner.Show("Gravedad invertida", "Pulsa E o clic derecho para invertirla", UITheme.GravityViolet,
+            powerMessageDuration, new[] { -1, RuneAtlas.Gravity, -1 });
     }
 
     private void ShowAllCoinsMessage()
     {
-        ShowTimedMessage("Tienes todas las monedas ancestrales\nVuelve al monolito para salvar la isla");
+        if (_banner == null) return;
+        _banner.Show("Todas las monedas ancestrales", "Vuelve al monolito para salvar la isla", UITheme.CoinGold, powerMessageDuration);
     }
 
     private void ShowAllLevelCoinsMessage()
     {
-        ShowTimedMessage("¡HAS REUNIDO TODAS LAS MONEDAS!\nUn resplandor dorado te envuelve", GoldColor);
+        if (_banner == null) return;
+        _banner.Show("Ni una moneda quedó atrás", "Un resplandor dorado te envuelve", BrightGold, powerMessageDuration);
     }
 
-    /// <summary>Aviso temporal en la parte alta de la pantalla.</summary>
-    private void ShowTimedMessage(string message, Color? color = null)
-    {
-        if (_powerMessageText == null)
-            _powerMessageText = CreateRuntimeText("PowerMessage", 0.8f, 40f, new Vector2(900f, 120f));
-        if (_powerMessageText == null) return;
-
-        _powerMessageText.color = color ?? new Color(0.6f, 0.9f, 1f, 1f);
-        _powerMessageText.text = message;
-        _powerMessageText.gameObject.SetActive(true);
-        _powerMessageTimer = powerMessageDuration;
-    }
-
-    /// <summary>Indicación fija "Pulsa F..." mientras el jugador está cerca del monolito.</summary>
+    /// <summary>Indicación fija mientras el jugador está cerca del monolito.</summary>
     private void ShowInteractionPrompt(string text)
     {
-        if (_promptText == null)
-        {
-            if (string.IsNullOrEmpty(text)) return;
-            _promptText = CreateRuntimeText("InteractionPrompt", 0.22f, 36f, new Vector2(900f, 80f));
-            if (_promptText == null) return;
-        }
-
-        bool show = !string.IsNullOrEmpty(text);
-        if (show) _promptText.text = text;
-        _promptText.gameObject.SetActive(show);
+        if (_prompt != null) _prompt.SetText(text);
     }
 
-    /// <summary>
-    /// Crea un texto TMP por código (copiando la fuente de coinsText) para no depender
-    /// de más objetos en la escena. anchorY es la altura relativa en pantalla (0-1).
-    /// </summary>
-    private TMP_Text CreateRuntimeText(string objectName, float anchorY, float fontSize, Vector2 size)
-    {
-        if (coinsText == null) return null;
-
-        GameObject go = new GameObject(objectName, typeof(RectTransform));
-        go.transform.SetParent(coinsText.transform.parent, false);
-
-        RectTransform rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0.5f, anchorY);
-        rt.anchorMax = new Vector2(0.5f, anchorY);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = Vector2.zero;
-        rt.sizeDelta = size;
-
-        TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
-        tmp.font = coinsText.font;
-        tmp.fontSize = fontSize;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.color = new Color(0.6f, 0.9f, 1f, 1f);
-        tmp.raycastTarget = false;
-        return tmp;
-    }
+    // ============================================================
+    // CONTADORES
+    // ============================================================
 
     private void UpdateCoinsUI(int coins)
     {
-        if (coinsText != null)
-        {
-            int target = GameManager.Instance != null ? GameManager.Instance.coinsToWin : 0;
-            coinsText.text = $"Monedas: {coins} / {target}";
-        }
+        if (coinsText == null) return;
+
+        int target = GameManager.Instance != null ? GameManager.Instance.coinsToWin : 0;
+        // El número que importa va grande; el objetivo, más pequeño y apagado
+        coinsText.text = $"{UITheme.Digits(coins)}<size=68%><color=#{ColorUtility.ToHtmlStringRGBA(UITheme.IvoryDim)}>  /  {UITheme.Digits(target)}</color></size>";
+
+        if (_lastCoins >= 0 && coins > _lastCoins) _coinPunch = 1f;
+        _lastCoins = coins;
     }
 
     private void UpdateLivesUI(int lives)
@@ -207,19 +204,31 @@ public class UIManager : MonoBehaviour
         if (_hearts.Length > 0)
         {
             for (int i = 0; i < _hearts.Length; i++)
-                _hearts[i].color = i < lives ? heartFullColor : heartEmptyColor;
+            {
+                bool full = i < lives;
+                // El corazón que acaba de perderse parpadea; el resto cambia sin más
+                if (!full && _lastLives >= 0 && i < _lastLives)
+                {
+                    _heartFlash[i] = 1f;
+                }
+                else if (_heartFlash[i] <= 0f)
+                {
+                    _hearts[i].color = full ? UITheme.Life : HeartEmpty;
+                }
+                _heartOutlines[i].color = full
+                    ? new Color(0f, 0f, 0f, 0.45f)
+                    : new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.75f);
+            }
+            _lastLives = lives;
             return;
         }
 
         if (livesText != null)
-        {
-            // Formato compatible con LiberationSans SDF (sin emojis)
             livesText.text = $"Vidas: x{lives}";
-        }
     }
 
     // ============================================================
-    // MEJORAS DE UI CONSTRUIDAS POR CÓDIGO
+    // HUD CONSTRUIDO POR CÓDIGO
     // ============================================================
 
     /// <summary>Hace que la UI escale con la resolución de pantalla en vez de tener tamaño fijo en píxeles.</summary>
@@ -238,7 +247,44 @@ public class UIManager : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
     }
 
-    /// <summary>Sustituye el texto "Vidas: x3" por corazones que se apagan al perder vidas.</summary>
+    /// <summary>
+    /// Contador de monedas: una pieza de piedra arriba a la izquierda con la moneda del juego y el número.
+    /// Se conserva el texto original de la escena (coinsText); solo cambia su presentación.
+    /// </summary>
+    private void BuildCoinCounter()
+    {
+        if (coinsText == null) return;
+        Transform canvas = coinsText.transform.parent;
+        Vector2 topLeft = new Vector2(0f, 1f);
+
+        float width = 168f;
+        _coinPlate = UIArt.Plate("PiezaMonedas", canvas, topLeft,
+            new Vector2(HudMargin + width * 0.5f, -(HudMargin * 0.75f + HudPlateHeight * 0.5f)),
+            new Vector2(width, HudPlateHeight),
+            new Color(UITheme.Basalt.r, UITheme.Basalt.g, UITheme.Basalt.b, 0.88f),
+            new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.5f));
+        _coinPlate.SetSiblingIndex(coinsText.transform.GetSiblingIndex());
+
+        // Moneda con hueco cuadrado, como la del juego
+        UIFactory.CreateImage("Moneda", _coinPlate, new Vector2(0.5f, 0.5f), new Vector2(-width * 0.5f + 33f, 0f), new Vector2(32f, 32f),
+            UIArt.Coin(), Color.white);
+
+        // El texto original queda encima de la pieza
+        coinsText.transform.SetAsLastSibling();
+        coinsText.transform.SetSiblingIndex(_coinPlate.GetSiblingIndex() + 1);
+        RectTransform rt = coinsText.rectTransform;
+        rt.anchorMin = rt.anchorMax = topLeft;
+        rt.pivot = new Vector2(0f, 0.5f);
+        rt.anchoredPosition = new Vector2(HudMargin + 62f, -(HudMargin * 0.75f + HudPlateHeight * 0.5f) + 1f);
+        rt.sizeDelta = new Vector2(width - 70f, 46f);
+        UITheme.Style(coinsText, 30f, UITheme.Ivory, 1f);
+        coinsText.alignment = TextAlignmentOptions.Left;
+        coinsText.enableWordWrapping = false;
+        coinsText.richText = true;
+        coinsText.overflowMode = TextOverflowModes.Overflow;
+    }
+
+    /// <summary>Sustituye el texto "Vidas: x3" por corazones sobre una pieza de piedra, arriba a la derecha.</summary>
     private void BuildHearts()
     {
         if (coinsText == null || GameManager.Instance == null) return;
@@ -246,19 +292,29 @@ public class UIManager : MonoBehaviour
         int count = Mathf.Max(1, GameManager.Instance.startingLives);
         Transform canvas = coinsText.transform.parent;
 
-        // Mismo sitio donde estaba el texto de vidas: esquina superior derecha
-        Vector2 anchor = new Vector2(1f, 1f);
-        float step = heartSize + heartSpacing;
-        float rightEdge = -28f;
+        float inner = count * HeartSize + (count - 1) * HeartSpacing;
+        float width = inner + 40f;
+        Vector2 topRight = new Vector2(1f, 1f);
+        RectTransform plate = UIArt.Plate("PiezaVidas", canvas, topRight,
+            new Vector2(-(HudMargin + width * 0.5f), -(HudMargin * 0.75f + HudPlateHeight * 0.5f)),
+            new Vector2(width, HudPlateHeight),
+            new Color(UITheme.Basalt.r, UITheme.Basalt.g, UITheme.Basalt.b, 0.88f),
+            new Color(UITheme.StoneLine.r, UITheme.StoneLine.g, UITheme.StoneLine.b, 0.5f));
 
+        _heartsPlate = plate;
         _hearts = new Image[count];
+        _heartOutlines = new Image[count];
+        _heartFlash = new float[count];
+        Vector2 mid = new Vector2(0.5f, 0.5f);
         for (int i = 0; i < count; i++)
         {
             // El primer corazón (más a la izquierda) es el último en apagarse
-            float x = rightEdge - heartSize * 0.5f - (count - 1 - i) * step;
-            Image heart = UIFactory.CreateImage("Corazon_" + (i + 1), canvas, anchor,
-                new Vector2(x, -42f), new Vector2(heartSize, heartSize), UIFactory.HeartSprite(), heartFullColor);
-            UIFactory.AddShadow(heart, 0.5f, 2f);
+            float x = -inner * 0.5f + HeartSize * 0.5f + i * (HeartSize + HeartSpacing);
+            Image outline = UIFactory.CreateImage("Contorno_" + (i + 1), plate, mid, new Vector2(x, -1f),
+                new Vector2(HeartSize + 5f, HeartSize + 5f), UIFactory.HeartSprite(), new Color(0f, 0f, 0f, 0.45f));
+            Image heart = UIFactory.CreateImage("Corazon_" + (i + 1), plate, mid, new Vector2(x, 0f),
+                new Vector2(HeartSize, HeartSize), UIFactory.HeartSprite(), UITheme.Life);
+            _heartOutlines[i] = outline;
             _hearts[i] = heart;
         }
 
@@ -275,12 +331,22 @@ public class UIManager : MonoBehaviour
         _hud = AbilityHud.Build(coinsText.transform.parent, Font, player);
     }
 
+    // ============================================================
+    // PANTALLAS FINALES
+    // ============================================================
+
     /// <summary>Muestra una pantalla final con las estadísticas de la partida.</summary>
     private void ShowEndScreen(GameObject panel, EndScreenView view, EndScreenStyle style, string title, string body)
     {
         if (panel == null) return;
         panel.SetActive(true);
-        if (_hud != null) _hud.gameObject.SetActive(false); // los indicadores no pintan nada en la pantalla final
+        // El HUD y los avisos no pintan nada en la pantalla final
+        if (_hud != null) _hud.gameObject.SetActive(false);
+        if (_banner != null) _banner.gameObject.SetActive(false);
+        if (_prompt != null) _prompt.gameObject.SetActive(false);
+        if (_coinPlate != null) _coinPlate.gameObject.SetActive(false);
+        if (_heartsPlate != null) _heartsPlate.gameObject.SetActive(false);
+        if (coinsText != null) coinsText.gameObject.SetActive(false);
         if (view == null) return;
 
         GameManager gm = GameManager.Instance;

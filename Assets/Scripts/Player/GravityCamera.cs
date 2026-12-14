@@ -41,6 +41,7 @@ public class GravityCamera : MonoBehaviour
 
     private CinemachineFreeLook _freeLook;
     private PlayerMovement _player;
+    private CinemachineFreeLook.Orbit[] _original;   // órbitas tal como están guardadas en la escena
     private CinemachineFreeLook.Orbit[] _normal;
     private CinemachineFreeLook.Orbit[] _inverted;
     private float _blend; // 0 = normal, 1 = invertida
@@ -70,6 +71,8 @@ public class GravityCamera : MonoBehaviour
         // Órbitas de Cinemachine: [0] = anillo ALTO, [1] = medio, [2] = BAJO.
         // Eje Y de la cámara: valor 0 = anillo bajo (cámara más baja), valor 1 = anillo alto.
         CinemachineFreeLook.Orbit[] original = _freeLook.m_Orbits;
+        _original = new CinemachineFreeLook.Orbit[3];
+        for (int i = 0; i < 3; i++) _original[i] = original[i];
         _normal = new CinemachineFreeLook.Orbit[3];
         _inverted = new CinemachineFreeLook.Orbit[3];
 
@@ -133,6 +136,39 @@ public class GravityCamera : MonoBehaviour
         // Con la imagen boca abajo, mover el ratón a la derecha giraría la vista al revés: se invierte el eje
         bool flipped = dutch > flipAngle * 0.5f;
         _freeLook.m_XAxis.m_InvertInput = flipped ? !_xInvertedBase : _xInvertedBase;
+    }
+
+    /// <summary>
+    /// Deja la cámara con los valores guardados en la escena (órbitas, desplazamiento de los rigs y giro).
+    /// Lo llama GravityCameraSaveGuard al salir del modo Play: la opción "Save During Play" de Cinemachine copia
+    /// al editor los valores que tiene la cámara en ese momento, y sin esto las órbitas modificadas durante la partida
+    /// (anillo bajo, espejo con gravedad invertida) se quedaban guardadas en la escena y descolocaban el gizmo.
+    /// </summary>
+    public void RestoreSceneValues()
+    {
+        if (_freeLook == null || _original == null) return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            _freeLook.m_Orbits[i] = _original[i];
+
+            // Cinemachine copia las órbitas al desplazamiento de cada rig; se devuelve también
+            CinemachineVirtualCamera rig = _freeLook.GetRig(i);
+            CinemachineTransposer transposer = rig != null ? rig.GetCinemachineComponent<CinemachineTransposer>() : null;
+            if (transposer != null)
+                transposer.m_FollowOffset = new Vector3(0f, _original[i].m_Height, -_original[i].m_Radius);
+        }
+
+        _freeLook.m_Lens.Dutch = 0f;
+        if (!_freeLook.m_CommonLens)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                CinemachineVirtualCamera rig = _freeLook.GetRig(i);
+                if (rig != null) rig.m_Lens.Dutch = 0f;
+            }
+        }
+        _freeLook.m_XAxis.m_InvertInput = _xInvertedBase;
     }
 
     private void ApplyOrbits(float t)
