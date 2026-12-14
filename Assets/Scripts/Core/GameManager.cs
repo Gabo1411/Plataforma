@@ -33,6 +33,10 @@ public class GameManager : MonoBehaviour
     public bool PowerUnlocked { get; private set; }
     /// <summary>Se recogieron todas las monedas: falta volver al monolito para terminar.</summary>
     public bool AllCoinsCollected { get; private set; }
+    /// <summary>Monedas que hay en el nivel al empezar (las necesarias para ganar y las opcionales).</summary>
+    public int TotalCoinsInLevel { get; private set; }
+    /// <summary>Se recogieron TODAS las monedas del nivel, también las opcionales: final al 100 %.</summary>
+    public bool AllLevelCoinsCollected { get; private set; }
 
     // Eventos para que la UI y otros sistemas reaccionen
     public System.Action<int> OnCoinsChanged;
@@ -42,6 +46,8 @@ public class GameManager : MonoBehaviour
     public System.Action OnPowerUnlocked;
     public System.Action OnRunesActivated;
     public System.Action OnAllCoinsCollected;
+    /// <summary>Se recogió la última moneda del nivel (solo si había monedas opcionales además de las necesarias).</summary>
+    public System.Action OnAllLevelCoinsCollected;
     /// <summary>Texto de "Pulsa F para..." cerca del monolito. Null o vacío = ocultar.</summary>
     public System.Action<string> OnInteractionPromptChanged;
 
@@ -62,11 +68,14 @@ public class GameManager : MonoBehaviour
         RunesActive = false;
         PowerUnlocked = false;
         AllCoinsCollected = false;
+        AllLevelCoinsCollected = false;
         CurrentState = GameState.Playing;
     }
 
     void Start()
     {
+        TotalCoinsInLevel = FindObjectsOfType<Coin>().Length;
+
         // Asegurar que el cursor esté visible y el tiempo corra
         Time.timeScale = 1f;
         Cursor.lockState = CursorLockMode.Locked;
@@ -99,6 +108,14 @@ public class GameManager : MonoBehaviour
             AllCoinsCollected = true;
             Debug.Log("Todas las monedas recogidas: vuelve al monolito.");
             OnAllCoinsCollected?.Invoke();
+        }
+
+        // Con todas las monedas del nivel (incluidas las opcionales): final al 100 %
+        if (!AllLevelCoinsCollected && TotalCoinsInLevel > coinsToWin && CoinsCollected >= TotalCoinsInLevel)
+        {
+            AllLevelCoinsCollected = true;
+            Debug.Log("¡Todas las monedas del nivel recogidas!");
+            OnAllLevelCoinsCollected?.Invoke();
         }
     }
 

@@ -68,10 +68,10 @@ public class Monolith : MonoBehaviour
     // Rectángulos (en píxeles, y desde arriba) de cada runa dentro de AltarRunes.png (512x768).
     // La hoja NO está dividida en celdas regulares: cada runa se recorta con su rectángulo real
     // para no incluir restos de las runas vecinas. Orden: fila por fila, de izquierda a derecha.
-    private const float SheetWidth = 512f;
-    private const float SheetHeight = 768f;
+    public const float SheetWidth = 512f;
+    public const float SheetHeight = 768f;
     private const float GlyphHeightPx = 70f;
-    private static readonly int[] RuneRects =
+    public static readonly int[] RuneRects =
     {
         // x0, x1, y0, y1
         29, 83, 51, 120,   148, 196, 54, 122,   269, 317, 46, 114,   385, 438, 44, 114,
@@ -83,7 +83,7 @@ public class Monolith : MonoBehaviour
         34, 88, 603, 672,  147, 184, 596, 667,  271, 320, 604, 672,  395, 447, 603, 671,
         36, 78, 696, 766,  157, 213, 688, 761,  274, 304, 721, 763,  394, 447, 695, 763
     };
-    private const int RuneCount = 32;
+    public const int RuneCount = 32;
 
     private Renderer _renderer;
     private Collider _collider;

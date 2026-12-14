@@ -61,6 +61,7 @@ public class DashAfterimage : MonoBehaviour
         foreach (SkinnedMeshRenderer smr in source.GetComponentsInChildren<SkinnedMeshRenderer>())
         {
             if (!smr.enabled || smr.sharedMesh == null) continue;
+            if (smr.name == "GoldenOutline") continue; // el contorno dorado no se copia
 
             Mesh snapshot = new Mesh();
             smr.BakeMesh(snapshot, true);

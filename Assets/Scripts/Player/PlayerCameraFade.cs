@@ -33,6 +33,9 @@ public class PlayerCameraFade : MonoBehaviour
         public bool fadedActive;
     }
 
+    /// <summary>Opacidad actual del personaje (1 = opaco, 0 = invisible por la cámara cercana).</summary>
+    public float Alpha => _alpha;
+
     private Part[] _parts = new Part[0];
     private Transform _camera;
     private float _alpha = 1f;

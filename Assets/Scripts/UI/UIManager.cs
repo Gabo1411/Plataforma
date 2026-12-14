@@ -36,20 +36,16 @@ public class UIManager : MonoBehaviour
     public Color heartFullColor = new Color(0.95f, 0.22f, 0.3f, 1f);
     public Color heartEmptyColor = new Color(0.18f, 0.1f, 0.12f, 0.75f);
 
+    private static readonly Color GoldColor = new Color(1f, 0.88f, 0.4f, 1f);
+
     private TMP_Text _powerMessageText;
     private TMP_Text _promptText;
     private float _powerMessageTimer;
 
     private Image[] _hearts = new Image[0];
-    private EndScreen _winScreen;
-    private EndScreen _loseScreen;
-
-    private class EndScreen
-    {
-        public TMP_Text title;
-        public TMP_Text body;
-        public TMP_Text stats;
-    }
+    private AbilityHud _hud;
+    private EndScreenView _winScreen;
+    private EndScreenView _loseScreen;
 
     private TMP_FontAsset Font => coinsText != null ? coinsText.font : null;
 
@@ -71,10 +67,8 @@ public class UIManager : MonoBehaviour
 
         // Mejoras visuales construidas por código
         SetupCanvasScaler();
-        _winScreen = BuildEndScreen(winPanel, winMessageText, winRestartButton,
-            new Color(0.02f, 0.09f, 0.11f, 0.93f), new Color(1f, 0.82f, 0.3f, 1f), "ISLA SALVADA");
-        _loseScreen = BuildEndScreen(losePanel, loseMessageText, loseRestartButton,
-            new Color(0.12f, 0.02f, 0.03f, 0.93f), new Color(1f, 0.4f, 0.35f, 1f), "ISLA DESTRUIDA");
+        _winScreen = EndScreenView.Build(winPanel, winMessageText, winRestartButton, Font);
+        _loseScreen = EndScreenView.Build(losePanel, loseMessageText, loseRestartButton, Font);
         BuildHearts();
         BuildAbilityHud();
 
@@ -88,6 +82,7 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnPowerUnlocked += ShowPowerUnlockedMessage;
             GameManager.Instance.OnRunesActivated += ShowRunesActivatedMessage;
             GameManager.Instance.OnAllCoinsCollected += ShowAllCoinsMessage;
+            GameManager.Instance.OnAllLevelCoinsCollected += ShowAllLevelCoinsMessage;
             GameManager.Instance.OnInteractionPromptChanged += ShowInteractionPrompt;
 
             // Inicializar UI con valores actuales
@@ -118,6 +113,7 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnPowerUnlocked -= ShowPowerUnlockedMessage;
             GameManager.Instance.OnRunesActivated -= ShowRunesActivatedMessage;
             GameManager.Instance.OnAllCoinsCollected -= ShowAllCoinsMessage;
+            GameManager.Instance.OnAllLevelCoinsCollected -= ShowAllLevelCoinsMessage;
             GameManager.Instance.OnInteractionPromptChanged -= ShowInteractionPrompt;
         }
     }
@@ -137,13 +133,19 @@ public class UIManager : MonoBehaviour
         ShowTimedMessage("Tienes todas las monedas ancestrales\nVuelve al monolito para salvar la isla");
     }
 
+    private void ShowAllLevelCoinsMessage()
+    {
+        ShowTimedMessage("¡HAS REUNIDO TODAS LAS MONEDAS!\nUn resplandor dorado te envuelve", GoldColor);
+    }
+
     /// <summary>Aviso temporal en la parte alta de la pantalla.</summary>
-    private void ShowTimedMessage(string message)
+    private void ShowTimedMessage(string message, Color? color = null)
     {
         if (_powerMessageText == null)
             _powerMessageText = CreateRuntimeText("PowerMessage", 0.8f, 40f, new Vector2(900f, 120f));
         if (_powerMessageText == null) return;
 
+        _powerMessageText.color = color ?? new Color(0.6f, 0.9f, 1f, 1f);
         _powerMessageText.text = message;
         _powerMessageText.gameObject.SetActive(true);
         _powerMessageTimer = powerMessageDuration;
@@ -270,108 +272,57 @@ public class UIManager : MonoBehaviour
         PlayerMovement player = FindFirstObjectByType<PlayerMovement>();
         if (player == null) return;
 
-        AbilityHud.Build(coinsText.transform.parent, Font, player);
+        _hud = AbilityHud.Build(coinsText.transform.parent, Font, player);
     }
 
-    /// <summary>
-    /// Reordena una pantalla de fin de juego: fondo oscuro tintado, título grande,
-    /// separador, texto, estadísticas y un botón más grande. El texto original se oculta.
-    /// </summary>
-    private EndScreen BuildEndScreen(GameObject panel, TMP_Text oldMessage, Button restart,
-        Color overlay, Color accent, string objectPrefix)
+    /// <summary>Muestra una pantalla final con las estadísticas de la partida.</summary>
+    private void ShowEndScreen(GameObject panel, EndScreenView view, EndScreenStyle style, string title, string body)
     {
-        if (panel == null) return null;
+        if (panel == null) return;
+        panel.SetActive(true);
+        if (_hud != null) _hud.gameObject.SetActive(false); // los indicadores no pintan nada en la pantalla final
+        if (view == null) return;
 
-        Image bg = panel.GetComponent<Image>();
-        if (bg != null) bg.color = overlay;
-
-        if (oldMessage != null) oldMessage.gameObject.SetActive(false);
-
-        Vector2 mid = new Vector2(0.5f, 0.5f);
-        var screen = new EndScreen();
-
-        screen.title = UIFactory.CreateText(objectPrefix + "_Titulo", panel.transform, Font, "", 84f, accent,
-            mid, new Vector2(0f, 150f), new Vector2(1100f, 120f), FontStyles.Bold);
-        UIFactory.AddShadow(screen.title, 0.6f, 3f);
-
-        Image divider = UIFactory.CreateImage(objectPrefix + "_Separador", panel.transform, mid,
-            new Vector2(0f, 82f), new Vector2(460f, 4f), null, new Color(accent.r, accent.g, accent.b, 0.85f));
-
-        screen.body = UIFactory.CreateText(objectPrefix + "_Texto", panel.transform, Font, "", 36f,
-            new Color(0.93f, 0.96f, 1f, 0.95f), mid, new Vector2(0f, 10f), new Vector2(1000f, 120f));
-
-        screen.stats = UIFactory.CreateText(objectPrefix + "_Estadisticas", panel.transform, Font, "", 28f,
-            new Color(1f, 1f, 1f, 0.65f), mid, new Vector2(0f, -90f), new Vector2(1000f, 50f));
-
-        if (restart != null)
+        GameManager gm = GameManager.Instance;
+        int coins = 0, total = 0, lives = 0, maxLives = 3;
+        if (gm != null)
         {
-            RectTransform rt = restart.GetComponent<RectTransform>();
-            rt.anchoredPosition = new Vector2(0f, -185f);
-            rt.sizeDelta = new Vector2(340f, 68f);
-
-            Image img = restart.GetComponent<Image>();
-            if (img != null) img.color = accent;
-
-            ColorBlock colors = restart.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(0.85f, 0.95f, 1f, 1f);
-            colors.pressedColor = new Color(0.7f, 0.7f, 0.7f, 1f);
-            colors.selectedColor = Color.white;
-            colors.fadeDuration = 0.08f;
-            restart.colors = colors;
-
-            TMP_Text label = restart.GetComponentInChildren<TMP_Text>();
-            if (label != null)
-            {
-                label.text = "Reiniciar";
-                label.fontSize = 32f;
-                label.fontStyle = FontStyles.Bold;
-                label.color = new Color(0.1f, 0.1f, 0.12f, 1f);
-            }
-
-            restart.transform.SetAsLastSibling();
+            // Con el final al 100 % se cuentan todas las monedas del nivel; si no, solo las necesarias
+            bool all = gm.AllLevelCoinsCollected;
+            coins = all ? gm.CoinsCollected : Mathf.Min(gm.CoinsCollected, gm.coinsToWin);
+            total = all ? gm.TotalCoinsInLevel : gm.coinsToWin;
+            lives = Mathf.Max(0, gm.CurrentLives);
+            maxLives = gm.startingLives;
         }
 
-        return screen;
-    }
-
-    private string StatsLine()
-    {
-        GameManager gm = GameManager.Instance;
-        if (gm == null) return "";
-        return $"Monedas {gm.CoinsCollected}/{gm.coinsToWin}   •   Vidas restantes {Mathf.Max(0, gm.CurrentLives)}";
+        view.Show(style, title, body, coins, total, lives, maxLives, Time.timeSinceLevelLoad);
     }
 
     private void ShowWinScreen()
     {
-        if (winPanel != null)
+        bool perfect = GameManager.Instance != null && GameManager.Instance.AllLevelCoinsCollected;
+        if (perfect)
         {
-            winPanel.SetActive(true);
-            if (_winScreen != null)
-            {
-                _winScreen.title.text = "¡ISLA SALVADA!";
-                _winScreen.body.text = "Las monedas ancestrales han restaurado\nel equilibrio de la isla.";
-                _winScreen.stats.text = StatsLine();
-            }
-            else if (winMessageText != null)
-                winMessageText.text = "SALVASTE LA ISLA!\nLas monedas ancestrales han restaurado\nel equilibrio de la isla.";
+            ShowEndScreen(winPanel, _winScreen, EndScreenStyle.Perfect, "Isla salvada\nal 100 %",
+                "Ni una sola moneda quedó atrás. La isla brilla como nunca.");
         }
+        else
+        {
+            ShowEndScreen(winPanel, _winScreen, EndScreenStyle.Victory, "La isla\nestá salvada",
+                "Las monedas ancestrales han restaurado el equilibrio de la isla.");
+        }
+
+        if (_winScreen == null && winMessageText != null)
+            winMessageText.text = "SALVASTE LA ISLA!\nLas monedas ancestrales han restaurado\nel equilibrio de la isla.";
     }
 
     private void ShowLoseScreen()
     {
-        if (losePanel != null)
-        {
-            losePanel.SetActive(true);
-            if (_loseScreen != null)
-            {
-                _loseScreen.title.text = "LA ISLA FUE DESTRUIDA";
-                _loseScreen.body.text = "Te quedaste sin vidas antes de reunir\nlas monedas ancestrales.\n¿Quieres intentarlo de nuevo?";
-                _loseScreen.stats.text = StatsLine();
-            }
-            else if (loseMessageText != null)
-                loseMessageText.text = "LA ISLA FUE DESTRUIDA...\nNo lograste reunir las monedas a tiempo.\nIntentar de nuevo?";
-        }
+        ShowEndScreen(losePanel, _loseScreen, EndScreenStyle.Defeat, "La isla\nfue destruida",
+            "Te quedaste sin vidas antes de reunir las monedas ancestrales.");
+
+        if (_loseScreen == null && loseMessageText != null)
+            loseMessageText.text = "LA ISLA FUE DESTRUIDA...\nNo lograste reunir las monedas a tiempo.\nIntentar de nuevo?";
     }
 
     private void OnRestartClicked()

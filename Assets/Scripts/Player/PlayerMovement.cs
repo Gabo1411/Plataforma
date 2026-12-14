@@ -14,6 +14,8 @@ public class PlayerMovement : MonoBehaviour
     public bool IsDashing => _isDashing;
     /// <summary>Progreso de recarga del dash: 0 = recién usado, 1 = listo para usar.</summary>
     public float DashReadiness => dashCooldown <= 0f ? 1f : 1f - Mathf.Clamp01(_dashCooldownTimer / dashCooldown);
+    /// <summary>Progreso de la espera entre cambios de gravedad: 0 = recién cambiada, 1 = lista para cambiar de nuevo.</summary>
+    public float GravityReadiness => gravityFlipCooldown <= 0f ? 1f : 1f - Mathf.Clamp01(_flipCooldownTimer / gravityFlipCooldown);
     /// <summary>True mientras la gravedad está invertida (el jugador "camina" por el techo).</summary>
     public bool IsGravityInverted => _gravityInverted;
     /// <summary>Velocidad vertical respecto a "arriba" del personaje: positiva al alejarse del suelo (sea suelo o techo).</summary>
