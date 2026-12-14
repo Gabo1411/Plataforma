@@ -30,6 +30,7 @@ public class UIManager : MonoBehaviour
     public float powerMessageDuration = 5f;
 
     private TMP_Text _powerMessageText;
+    private TMP_Text _promptText;
     private float _powerMessageTimer;
 
     void Update()
@@ -56,6 +57,9 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnGameWon += ShowWinScreen;
             GameManager.Instance.OnGameLost += ShowLoseScreen;
             GameManager.Instance.OnPowerUnlocked += ShowPowerUnlockedMessage;
+            GameManager.Instance.OnRunesActivated += ShowRunesActivatedMessage;
+            GameManager.Instance.OnAllCoinsCollected += ShowAllCoinsMessage;
+            GameManager.Instance.OnInteractionPromptChanged += ShowInteractionPrompt;
 
             // Inicializar UI con valores actuales
             UpdateCoinsUI(GameManager.Instance.CoinsCollected);
@@ -83,41 +87,79 @@ public class UIManager : MonoBehaviour
             GameManager.Instance.OnGameWon -= ShowWinScreen;
             GameManager.Instance.OnGameLost -= ShowLoseScreen;
             GameManager.Instance.OnPowerUnlocked -= ShowPowerUnlockedMessage;
+            GameManager.Instance.OnRunesActivated -= ShowRunesActivatedMessage;
+            GameManager.Instance.OnAllCoinsCollected -= ShowAllCoinsMessage;
+            GameManager.Instance.OnInteractionPromptChanged -= ShowInteractionPrompt;
         }
     }
 
-    /// <summary>
-    /// Muestra un aviso temporal al desbloquear el poder. El texto se crea por código
-    /// (clonando el estilo de coinsText) para no depender de más objetos en la escena.
-    /// </summary>
     private void ShowPowerUnlockedMessage()
     {
-        if (coinsText == null) return;
+        ShowTimedMessage("PODER DESBLOQUEADO: GRAVEDAD INVERTIDA\nPulsa E (o clic derecho) para invertir la gravedad");
+    }
 
+    private void ShowRunesActivatedMessage()
+    {
+        ShowTimedMessage("Las runas del monolito se han encendido...\nAcércate a él para despertar su poder");
+    }
+
+    private void ShowAllCoinsMessage()
+    {
+        ShowTimedMessage("Tienes todas las monedas ancestrales\nVuelve al monolito para salvar la isla");
+    }
+
+    /// <summary>Aviso temporal en la parte alta de la pantalla.</summary>
+    private void ShowTimedMessage(string message)
+    {
         if (_powerMessageText == null)
-        {
-            GameObject go = new GameObject("PowerMessage", typeof(RectTransform));
-            go.transform.SetParent(coinsText.transform.parent, false);
+            _powerMessageText = CreateRuntimeText("PowerMessage", 0.8f, 40f, new Vector2(900f, 120f));
+        if (_powerMessageText == null) return;
 
-            RectTransform rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.8f);
-            rt.anchorMax = new Vector2(0.5f, 0.8f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(900f, 120f);
-
-            TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
-            tmp.font = coinsText.font;
-            tmp.fontSize = 40f;
-            tmp.alignment = TextAlignmentOptions.Center;
-            tmp.color = new Color(0.6f, 0.9f, 1f, 1f);
-            tmp.raycastTarget = false;
-            _powerMessageText = tmp;
-        }
-
-        _powerMessageText.text = "PODER DESBLOQUEADO: GRAVEDAD INVERTIDA\nPulsa E (o clic derecho) para invertir la gravedad";
+        _powerMessageText.text = message;
         _powerMessageText.gameObject.SetActive(true);
         _powerMessageTimer = powerMessageDuration;
+    }
+
+    /// <summary>Indicación fija "Pulsa F..." mientras el jugador está cerca del monolito.</summary>
+    private void ShowInteractionPrompt(string text)
+    {
+        if (_promptText == null)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            _promptText = CreateRuntimeText("InteractionPrompt", 0.22f, 36f, new Vector2(900f, 80f));
+            if (_promptText == null) return;
+        }
+
+        bool show = !string.IsNullOrEmpty(text);
+        if (show) _promptText.text = text;
+        _promptText.gameObject.SetActive(show);
+    }
+
+    /// <summary>
+    /// Crea un texto TMP por código (copiando la fuente de coinsText) para no depender
+    /// de más objetos en la escena. anchorY es la altura relativa en pantalla (0-1).
+    /// </summary>
+    private TMP_Text CreateRuntimeText(string objectName, float anchorY, float fontSize, Vector2 size)
+    {
+        if (coinsText == null) return null;
+
+        GameObject go = new GameObject(objectName, typeof(RectTransform));
+        go.transform.SetParent(coinsText.transform.parent, false);
+
+        RectTransform rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, anchorY);
+        rt.anchorMax = new Vector2(0.5f, anchorY);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = size;
+
+        TextMeshProUGUI tmp = go.AddComponent<TextMeshProUGUI>();
+        tmp.font = coinsText.font;
+        tmp.fontSize = fontSize;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.color = new Color(0.6f, 0.9f, 1f, 1f);
+        tmp.raycastTarget = false;
+        return tmp;
     }
 
     private void UpdateCoinsUI(int coins)

@@ -8,9 +8,13 @@ public class PlayerInputManager : MonoBehaviour
     public bool JumpInputHeld { get; private set; }
     public bool CrouchInput { get; private set; }
     public bool GravityPowerInputDown { get; private set; }
+    public bool InteractInputDown { get; private set; }
 
     void Update()
     {
+        // Interactuar (monolito, etc.): tecla F
+        InteractInputDown = Input.GetKeyDown(KeyCode.F);
+
         // Poder de gravedad invertida: tecla E o clic derecho
         GravityPowerInputDown = Input.GetKeyDown(KeyCode.E) || Input.GetMouseButtonDown(1);
 

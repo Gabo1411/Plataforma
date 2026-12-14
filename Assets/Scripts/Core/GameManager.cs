@@ -16,7 +16,7 @@ public class GameManager : MonoBehaviour
     public int coinsToWin = 20;
 
     [Header("Superpoder")]
-    [Tooltip("Monedas principales que hay que recoger para desbloquear la gravedad invertida.")]
+    [Tooltip("Monedas principales que hay que recoger para encender las runas del monolito. Con las runas encendidas, el monolito concede la gravedad invertida.")]
     public int coinsToUnlockPower = 10;
 
     [Header("Configuración de Vidas")]
@@ -27,7 +27,12 @@ public class GameManager : MonoBehaviour
     public GameState CurrentState { get; private set; } = GameState.Playing;
     public int CoinsCollected { get; private set; }
     public int CurrentLives { get; private set; }
+    /// <summary>Las monedas principales ya se recogieron: las runas del monolito están encendidas.</summary>
+    public bool RunesActive { get; private set; }
+    /// <summary>El jugador ya interactuó con el monolito y tiene la gravedad invertida.</summary>
     public bool PowerUnlocked { get; private set; }
+    /// <summary>Se recogieron todas las monedas: falta volver al monolito para terminar.</summary>
+    public bool AllCoinsCollected { get; private set; }
 
     // Eventos para que la UI y otros sistemas reaccionen
     public System.Action<int> OnCoinsChanged;
@@ -35,6 +40,10 @@ public class GameManager : MonoBehaviour
     public System.Action OnGameWon;
     public System.Action OnGameLost;
     public System.Action OnPowerUnlocked;
+    public System.Action OnRunesActivated;
+    public System.Action OnAllCoinsCollected;
+    /// <summary>Texto de "Pulsa F para..." cerca del monolito. Null o vacío = ocultar.</summary>
+    public System.Action<string> OnInteractionPromptChanged;
 
     void Awake()
     {
@@ -50,7 +59,9 @@ public class GameManager : MonoBehaviour
         // antes de que UIManager.Start() lea los valores
         CurrentLives = startingLives;
         CoinsCollected = 0;
+        RunesActive = false;
         PowerUnlocked = false;
+        AllCoinsCollected = false;
         CurrentState = GameState.Playing;
     }
 
@@ -74,19 +85,54 @@ public class GameManager : MonoBehaviour
 
         Debug.Log($"Moneda recogida: {CoinsCollected}/{coinsToWin}");
 
-        // Desbloquear el superpoder al llegar a las monedas principales
-        if (!PowerUnlocked && CoinsCollected >= coinsToUnlockPower)
+        // Al llegar a las monedas principales, se encienden las runas del monolito
+        if (!RunesActive && CoinsCollected >= coinsToUnlockPower)
         {
-            PowerUnlocked = true;
-            Debug.Log("¡Poder desbloqueado: Gravedad Invertida!");
-            OnPowerUnlocked?.Invoke();
+            RunesActive = true;
+            Debug.Log("Las runas del monolito se han encendido.");
+            OnRunesActivated?.Invoke();
         }
 
-        // Verificar condición de victoria
-        if (CoinsCollected >= coinsToWin)
+        // Con todas las monedas, hay que volver al monolito para completar el juego
+        if (!AllCoinsCollected && CoinsCollected >= coinsToWin)
         {
-            WinGame();
+            AllCoinsCollected = true;
+            Debug.Log("Todas las monedas recogidas: vuelve al monolito.");
+            OnAllCoinsCollected?.Invoke();
         }
+    }
+
+    /// <summary>
+    /// Llamado por el Monolith al interactuar con las runas encendidas.
+    /// Concede la gravedad invertida. Devuelve false si no se puede (runas apagadas o ya concedido).
+    /// </summary>
+    public bool UnlockPower()
+    {
+        if (CurrentState != GameState.Playing || !RunesActive || PowerUnlocked) return false;
+
+        PowerUnlocked = true;
+        Debug.Log("¡Poder desbloqueado: Gravedad Invertida!");
+        OnPowerUnlocked?.Invoke();
+        return true;
+    }
+
+    /// <summary>
+    /// Llamado por el Monolith cuando el jugador vuelve con todas las monedas.
+    /// Completa el juego. Devuelve false si todavía faltan monedas.
+    /// </summary>
+    public bool CompleteGame()
+    {
+        if (CurrentState != GameState.Playing || !AllCoinsCollected) return false;
+
+        PowerUnlocked = true;
+        SetInteractionPrompt(null);
+        WinGame();
+        return true;
+    }
+
+    public void SetInteractionPrompt(string text)
+    {
+        OnInteractionPromptChanged?.Invoke(text);
     }
 
     /// <summary>
