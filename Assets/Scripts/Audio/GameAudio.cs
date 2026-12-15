@@ -9,6 +9,10 @@ using UnityEngine.SceneManagement;
 /// PowerUnlock, GravityFlipOn, GravityFlipOff, Dash, LevelComplete) y tendrá prioridad sobre el sintetizado.
 ///
 /// Uso desde otros scripts: GameAudio.Play(GameAudio.Sfx.Jump);
+///
+/// También reproduce la música de fondo (Resources/Music/treasure_hunter, "Treasure Hunter" de TAD, CC0) en bucle.
+/// Entra con un fundido al empezar, no se reinicia al reiniciar el nivel y baja de volumen mientras el juego está
+/// en pausa o en una pantalla final. Para cambiarla, sustituye ese archivo o cambia MusicResource.
 /// </summary>
 public class GameAudio : MonoBehaviour
 {
@@ -43,6 +47,13 @@ public class GameAudio : MonoBehaviour
 
     private const int PoolSize = 10;
     private const int FootstepVariants = 4;
+
+    // Música de fondo
+    private const string MusicResource = "Music/treasure_hunter";
+    private const float MusicVolume = 0.35f;       // por debajo de los efectos
+    private const float MusicDuckedFactor = 0.3f;  // en pausa y pantallas finales
+    private const float MusicFadeSpeed = 0.25f;    // volumen por segundo (fundido de entrada y de bajada)
+    private AudioSource _music;
 
     private static GameAudio _instance;
     private static bool _hooked;
@@ -108,6 +119,35 @@ public class GameAudio : MonoBehaviour
             s.spatialBlend = 0f; // 2D: suena igual desde cualquier punto
             _sources[i] = s;
         }
+
+        StartMusic();
+    }
+
+    private void StartMusic()
+    {
+        AudioClip clip = Resources.Load<AudioClip>(MusicResource);
+        if (clip == null)
+        {
+            Debug.LogWarning("GameAudio: no se encontró la música Resources/" + MusicResource + ".");
+            return;
+        }
+
+        _music = gameObject.AddComponent<AudioSource>();
+        _music.clip = clip;
+        _music.loop = true;
+        _music.playOnAwake = false;
+        _music.spatialBlend = 0f;
+        _music.volume = 0f; // entra con un fundido (ver Update)
+        _music.Play();
+    }
+
+    void Update()
+    {
+        if (_music == null) return;
+
+        // Con el tiempo detenido (pausa o pantalla final) la música baja para que se oiga el resto
+        float target = MusicVolume * (Time.timeScale <= 0f ? MusicDuckedFactor : 1f);
+        _music.volume = Mathf.MoveTowards(_music.volume, target, MusicFadeSpeed * Time.unscaledDeltaTime);
     }
 
     private static AudioClip[] LoadClips(Sfx sfx)
