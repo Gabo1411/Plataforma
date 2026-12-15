@@ -39,13 +39,22 @@ public class FloatingEarth : MonoBehaviour
     [Tooltip("Largo de la punta.")]
     public float taperDepth = 3.5f;
 
+    [Header("Estilo")]
+    [Tooltip("Paleta de colores de la plataforma. Sirve para señalar rutas: por ejemplo, las plataformas que están una encima de otra " +
+             "y dan acceso seguro a la parte de arriba.")]
+    public Style style = Style.Tierra;
+
+    /// <summary>Paletas disponibles, en el orden en que están en la textura Resources/FloatingEarth_Paleta (de abajo hacia arriba).</summary>
+    public enum Style { Tierra, PiedraClara, Arena, PiedraOscura, Hielo }
+
     [Header("Variación")]
     [Tooltip("Semilla de la forma. 0 = según la posición de la plataforma (cada una sale distinta, siempre igual).")]
     public int seed = 0;
 
     private const string ChildName = "TierraFlotante";
     private const int PaletteColumns = 16;
-    private const int PaletteRows = 8;
+    private const int PaletteRows = 8;     // filas de colores por estilo
+    private const int PaletteStyles = 5;   // estilos apilados en la textura (40 filas en total)
 
     // Filas de la paleta (Resources/FloatingEarth): cada fila es un color con 16 variaciones de tono
     private const int RowMoss = 0, RowTopsoil = 1, RowSoil = 2, RowClay = 3, RowRock = 4, RowRockDark = 5, RowBottom = 6, RowLightMoss = 7;
@@ -180,6 +189,9 @@ public class FloatingEarth : MonoBehaviour
         public readonly List<Vector2> uvs = new List<Vector2>();
         public readonly List<int> triangles = new List<int>();
 
+        /// <summary>Primera fila de la paleta del estilo elegido.</summary>
+        public int styleOffset;
+
         /// <summary>Añade un triángulo plano (vértices propios) orientado hacia "outward".</summary>
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 outward, int row, float shade)
         {
@@ -189,7 +201,7 @@ public class FloatingEarth : MonoBehaviour
             }
 
             Vector2 uv = new Vector2((Mathf.Clamp(Mathf.FloorToInt(shade * PaletteColumns), 0, PaletteColumns - 1) + 0.5f) / PaletteColumns,
-                (row + 0.5f) / PaletteRows);
+                (styleOffset + row + 0.5f) / (PaletteRows * PaletteStyles));
 
             int i = vertices.Count;
             vertices.Add(a); vertices.Add(b); vertices.Add(c);
@@ -236,7 +248,7 @@ public class FloatingEarth : MonoBehaviour
         Vector3[] ringC = Ring(outline, normals, roughness, 0.14f, yMid);
         Vector3[] ringD = Ring(outline, normals, roughness, 0.02f, yBottom);
 
-        var mb = new MeshBuilder();
+        var mb = new MeshBuilder { styleOffset = Mathf.Clamp((int)style, 0, PaletteStyles - 1) * PaletteRows };
 
         // Anillo interior de la cara de arriba (a la misma altura): rompe el abanico radial en parches de césped
         var inner = new Vector3[n];

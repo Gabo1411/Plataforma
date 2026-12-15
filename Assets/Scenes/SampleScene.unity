@@ -825,7 +825,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00013
+    FieldOfView: 40.00014
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -851,7 +851,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 166158925}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.0029508832, y: 0.9502446, z: 0.009005832, w: -0.31136057}
+  m_LocalRotation: {x: 0.0029508935, y: 0.9502446, z: 0.009005864, w: -0.31136057}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -1825,7 +1825,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00013
+    FieldOfView: 40.00014
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -1851,7 +1851,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 241769966}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.0026981558, y: 0.9502516, z: -0.008234531, w: -0.31136286}
+  m_LocalRotation: {x: -0.002698154, y: 0.9502516, z: -0.008234523, w: -0.31136286}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -2483,7 +2483,7 @@ Camera:
     height: 1
   near clip plane: 0.1
   far clip plane: 5000
-  field of view: 40.00013
+  field of view: 40.00014
   orthographic: 0
   orthographic size: 10
   m_Depth: -1
@@ -3873,7 +3873,7 @@ MonoBehaviour:
   m_LookAt: {fileID: 0}
   m_Follow: {fileID: 0}
   m_Lens:
-    FieldOfView: 40.00013
+    FieldOfView: 40.00014
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -5276,6 +5276,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Name
       value: Cube (24)
+      objectReference: {fileID: 0}
+    - target: {fileID: 7100000000000000001, guid: 7bf2c1de91ff8e140a341b732b52675d,
+        type: 3}
+      propertyPath: style
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 3761179444653821170, guid: 7bf2c1de91ff8e140a341b732b52675d,
         type: 3}
@@ -7882,6 +7887,11 @@ PrefabInstance:
       propertyPath: m_Name
       value: Cube (18)
       objectReference: {fileID: 0}
+    - target: {fileID: 7100000000000000001, guid: 7bf2c1de91ff8e140a341b732b52675d,
+        type: 3}
+      propertyPath: style
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 3761179444653821170, guid: 7bf2c1de91ff8e140a341b732b52675d,
         type: 3}
       propertyPath: m_LocalPosition.x
@@ -8065,6 +8075,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Name
       value: Cube (26)
+      objectReference: {fileID: 0}
+    - target: {fileID: 7100000000000000001, guid: 7bf2c1de91ff8e140a341b732b52675d,
+        type: 3}
+      propertyPath: style
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 3761179444653821170, guid: 7bf2c1de91ff8e140a341b732b52675d,
         type: 3}
@@ -9431,7 +9446,7 @@ MonoBehaviour:
   m_Follow: {fileID: 462934229}
   m_CommonLens: 1
   m_Lens:
-    FieldOfView: 40.00013
+    FieldOfView: 40.00014
     OrthographicSize: 10
     NearClipPlane: 0.1
     FarClipPlane: 5000
@@ -11176,6 +11191,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Name
       value: Cube
+      objectReference: {fileID: 0}
+    - target: {fileID: 7100000000000000001, guid: 7bf2c1de91ff8e140a341b732b52675d,
+        type: 3}
+      propertyPath: style
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 3761179444653821170, guid: 7bf2c1de91ff8e140a341b732b52675d,
         type: 3}
