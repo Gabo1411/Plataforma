@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Cinemachine;
 
 /// <summary>
@@ -39,6 +40,29 @@ public class GravityCamera : MonoBehaviour
     [Tooltip("Distancia mínima a la que la cámara puede acercarse al jugador al esquivar un obstáculo.")]
     public float minDistanceFromTarget = 1.2f;
 
+    /// <summary>Clave donde se guarda la preferencia del jugador (menú de pausa).</summary>
+    public const string PreferenceKey = "CamaraGiraConGravedad";
+
+    /// <summary>La cámara activa de la escena (null si no hay).</summary>
+    public static GravityCamera Current { get; private set; }
+
+    /// <summary>
+    /// Si la cámara se da la vuelta junto al personaje al invertir la gravedad. Se puede cambiar en cualquier momento
+    /// (el menú de pausa lo hace) y la elección se recuerda entre partidas.
+    /// </summary>
+    public bool FlipWithGravity
+    {
+        get => flipCamera;
+        set
+        {
+            if (flipCamera == value) return;
+            flipCamera = value;
+            PlayerPrefs.SetInt(PreferenceKey, value ? 1 : 0);
+            PlayerPrefs.Save();
+            if (_normal != null) BuildInverted();
+        }
+    }
+
     private CinemachineFreeLook _freeLook;
     private PlayerMovement _player;
     private CinemachineFreeLook.Orbit[] _original;   // órbitas tal como están guardadas en la escena
@@ -47,9 +71,23 @@ public class GravityCamera : MonoBehaviour
     private float _blend; // 0 = normal, 1 = invertida
     private bool _xInvertedBase;
 
-    /// <summary>Crea el componente automáticamente si la escena tiene un FreeLook.</summary>
+    private static bool _hooked;
+
+    /// <summary>
+    /// Crea el componente automáticamente si la escena tiene un FreeLook. Se repite en cada carga de escena:
+    /// al reiniciar el nivel se carga una escena nueva y el componente añadido por código se perdería
+    /// (la cámara dejaba de girar y de colisionar).
+    /// </summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
+    {
+        Attach();
+        if (_hooked) return;
+        _hooked = true;
+        SceneManager.sceneLoaded += (scene, mode) => Attach();
+    }
+
+    private static void Attach()
     {
         if (FindFirstObjectByType<GravityCamera>() != null) return;
 
@@ -62,6 +100,11 @@ public class GravityCamera : MonoBehaviour
     {
         _freeLook = GetComponent<CinemachineFreeLook>();
         _player = FindFirstObjectByType<PlayerMovement>();
+        Current = this;
+
+        // La preferencia del jugador (menú de pausa) manda sobre el valor del Inspector
+        if (PlayerPrefs.HasKey(PreferenceKey))
+            flipCamera = PlayerPrefs.GetInt(PreferenceKey) == 1;
         if (_freeLook == null)
         {
             enabled = false;
@@ -82,6 +125,23 @@ public class GravityCamera : MonoBehaviour
         _normal[2].m_Height = lowOrbitHeight;
         _normal[2].m_Radius = lowOrbitRadius;
 
+        BuildInverted();
+
+        _xInvertedBase = _freeLook.m_XAxis.m_InvertInput;
+
+        _freeLook.m_YAxis.Value = startYAxis;
+        ApplyOrbits(0f);
+        SetupCollision();
+    }
+
+    void OnDestroy()
+    {
+        if (Current == this) Current = null;
+    }
+
+    /// <summary>Calcula las órbitas de la gravedad invertida según si la cámara gira o no.</summary>
+    private void BuildInverted()
+    {
         if (flipCamera)
         {
             // Cámara dada vuelta: se reflejan las alturas (cambian de signo) y se mantiene el orden.
@@ -97,12 +157,6 @@ public class GravityCamera : MonoBehaviour
             for (int i = 0; i < 3; i++)
                 _inverted[i] = new CinemachineFreeLook.Orbit(-_normal[2 - i].m_Height, _normal[2 - i].m_Radius);
         }
-
-        _xInvertedBase = _freeLook.m_XAxis.m_InvertInput;
-
-        _freeLook.m_YAxis.Value = startYAxis;
-        ApplyOrbits(0f);
-        SetupCollision();
     }
 
     void Update()
@@ -120,9 +174,8 @@ public class GravityCamera : MonoBehaviour
     /// <summary>Gira la cámara sobre su eje de visión y ajusta el ratón horizontal para que no se sienta al revés.</summary>
     private void ApplyRoll(float t)
     {
-        if (!flipCamera) return;
-
-        float dutch = Mathf.Lerp(0f, flipAngle, t);
+        // Sin giro la cámara se queda derecha (y si se acaba de desactivar con la gravedad invertida, vuelve a su sitio)
+        float dutch = flipCamera ? Mathf.Lerp(0f, flipAngle, t) : 0f;
         _freeLook.m_Lens.Dutch = dutch;
         if (!_freeLook.m_CommonLens)
         {
@@ -134,7 +187,7 @@ public class GravityCamera : MonoBehaviour
         }
 
         // Con la imagen boca abajo, mover el ratón a la derecha giraría la vista al revés: se invierte el eje
-        bool flipped = dutch > flipAngle * 0.5f;
+        bool flipped = flipCamera && dutch > flipAngle * 0.5f;
         _freeLook.m_XAxis.m_InvertInput = flipped ? !_xInvertedBase : _xInvertedBase;
     }
 

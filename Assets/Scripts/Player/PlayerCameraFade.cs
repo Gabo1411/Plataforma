@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.Rendering;
 
 /// <summary>
@@ -40,9 +41,22 @@ public class PlayerCameraFade : MonoBehaviour
     private Transform _camera;
     private float _alpha = 1f;
 
-    /// <summary>Se añade solo al jugador si la escena lo tiene.</summary>
+    private static bool _hooked;
+
+    /// <summary>
+    /// Se añade solo al jugador si la escena lo tiene. Se repite en cada carga de escena: al reiniciar el nivel
+    /// se carga una escena nueva y el componente añadido por código se perdería.
+    /// </summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
+    {
+        Attach();
+        if (_hooked) return;
+        _hooked = true;
+        SceneManager.sceneLoaded += (scene, mode) => Attach();
+    }
+
+    private static void Attach()
     {
         PlayerMovement player = FindFirstObjectByType<PlayerMovement>();
         if (player != null && player.GetComponent<PlayerCameraFade>() == null)

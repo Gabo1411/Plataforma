@@ -8,6 +8,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 7100000000000000002}
   - component: {fileID: 8386314120337622981}
   - component: {fileID: 5963958759844775646}
   - component: {fileID: 2505587252305278694}
@@ -128,3 +129,15 @@ MonoBehaviour:
   appearRiseDistance: 2
   appearSpin: 90
   appearOvershoot: 1.7
+--- !u!114 &7100000000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2940843663103379891}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b7d4e2a1c9f84d3e8a5b6c7d8e9f0a12, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

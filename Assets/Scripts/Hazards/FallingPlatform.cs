@@ -58,6 +58,7 @@ public class FallingPlatform : MonoBehaviour
     private bool _isTriggered;
     private Collider _collider;
     private Renderer[] _renderers;
+    private FloatingEarth _earth;   // aspecto de tierra flotante (si la plataforma lo tiene)
 
     // La inicialización va en Awake (y no en Start) porque Start no se ejecuta si el componente
     // está desactivado, y entonces la plataforma "se teletransportaba" al origen al ser pisada.
@@ -69,6 +70,7 @@ public class FallingPlatform : MonoBehaviour
         _originalScale = transform.localScale;
         _collider = GetComponent<Collider>();
         _renderers = GetComponentsInChildren<Renderer>();
+        _earth = GetComponent<FloatingEarth>();
     }
 
     /// <summary>
@@ -217,5 +219,7 @@ public class FallingPlatform : MonoBehaviour
         {
             r.enabled = visible;
         }
+
+        if (_earth != null) _earth.SetVisible(visible);
     }
 }

@@ -50,6 +50,8 @@ public class Coin : MonoBehaviour
                 GameManager.Instance.CollectCoin();
             }
 
+            GameAudio.PlayCoin();
+
             // Generar partículas doradas antes de destruir
             SpawnCollectParticles();
 

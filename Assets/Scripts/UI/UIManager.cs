@@ -51,6 +51,7 @@ public class UIManager : MonoBehaviour
     private int _lastLives = -1;
 
     private AbilityHud _hud;
+    private PauseMenu _pause;
     private EndScreenView _winScreen;
     private EndScreenView _loseScreen;
 
@@ -90,6 +91,7 @@ public class UIManager : MonoBehaviour
         BuildHearts();
         BuildAbilityHud();
         BuildMonolithMessages();
+        BuildPauseMenu();
         _winScreen = EndScreenView.Build(winPanel, winMessageText, winRestartButton, Font);
         _loseScreen = EndScreenView.Build(losePanel, loseMessageText, loseRestartButton, Font);
 
@@ -149,6 +151,13 @@ public class UIManager : MonoBehaviour
         Transform canvas = coinsText.transform.parent;
         _banner = InscriptionBanner.Build(canvas);
         _prompt = InteractionPrompt.Build(canvas);
+    }
+
+    /// <summary>Menú de pausa (tecla P): por encima del resto del HUD.</summary>
+    private void BuildPauseMenu()
+    {
+        if (coinsText == null) return;
+        _pause = PauseMenu.Build(coinsText.transform.parent);
     }
 
     private void ShowRunesActivatedMessage()
@@ -344,6 +353,7 @@ public class UIManager : MonoBehaviour
         if (_hud != null) _hud.gameObject.SetActive(false);
         if (_banner != null) _banner.gameObject.SetActive(false);
         if (_prompt != null) _prompt.gameObject.SetActive(false);
+        if (_pause != null) _pause.gameObject.SetActive(false);
         if (_coinPlate != null) _coinPlate.gameObject.SetActive(false);
         if (_heartsPlate != null) _heartsPlate.gameObject.SetActive(false);
         if (coinsText != null) coinsText.gameObject.SetActive(false);

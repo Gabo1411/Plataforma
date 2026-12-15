@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Resplandor dorado del jugador al reunir TODAS las monedas del nivel (también las opcionales):
@@ -41,9 +42,22 @@ public class PlayerGoldenGlow : MonoBehaviour
     private float _age;
     private bool _active;
 
-    /// <summary>Se añade solo al jugador si la escena lo tiene.</summary>
+    private static bool _hooked;
+
+    /// <summary>
+    /// Se añade solo al jugador si la escena lo tiene. Se repite en cada carga de escena: al reiniciar el nivel
+    /// se carga una escena nueva y el componente añadido por código se perdería.
+    /// </summary>
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
+    {
+        Attach();
+        if (_hooked) return;
+        _hooked = true;
+        SceneManager.sceneLoaded += (scene, mode) => Attach();
+    }
+
+    private static void Attach()
     {
         PlayerMovement player = FindFirstObjectByType<PlayerMovement>();
         if (player != null && player.GetComponent<PlayerGoldenGlow>() == null)

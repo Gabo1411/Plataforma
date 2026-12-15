@@ -177,6 +177,7 @@ public class PlayerMovement : MonoBehaviour
         // Quitar la velocidad vertical previa para que el cambio sea limpio
         _velocity.y = 0f;
         _isDashing = false;
+        GameAudio.Play(inverted ? GameAudio.Sfx.GravityFlipOn : GameAudio.Sfx.GravityFlipOff);
     }
 
     /// <summary>Gira el personaje (rolido) para que su "arriba" apunte contra la gravedad.</summary>
@@ -294,6 +295,7 @@ public class PlayerMovement : MonoBehaviour
             // Dirección del dash: hacia donde mira el jugador
             _dashDirection = transform.forward;
 
+            GameAudio.Play(GameAudio.Sfx.Dash);
             Debug.Log("¡Dash!");
         }
 
@@ -323,6 +325,7 @@ public class PlayerMovement : MonoBehaviour
             {
                 // Salto Normal
                 _velocity.y = _maxJumpVelocity * sign;
+                GameAudio.Play(GameAudio.Sfx.Jump);
             }
         }
         else
