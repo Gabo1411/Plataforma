@@ -55,6 +55,46 @@ public class GameAudio : MonoBehaviour
     private const float MusicFadeSpeed = 0.25f;    // volumen por segundo (fundido de entrada y de bajada)
     private AudioSource _music;
 
+    // Volúmenes elegidos por el jugador en Opciones (0 a 1). Se guardan.
+    private const string MusicPrefKey = "VolumenMusica";
+    private const string SfxPrefKey = "VolumenEfectos";
+    private static float _musicSetting = -1f, _sfxSetting = -1f;
+
+    /// <summary>Volumen de la música elegido por el jugador (0 a 1).</summary>
+    public static float MusicSetting
+    {
+        get
+        {
+            if (_musicSetting < 0f) _musicSetting = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicPrefKey, 1f));
+            return _musicSetting;
+        }
+        set
+        {
+            _musicSetting = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(MusicPrefKey, _musicSetting);
+        }
+    }
+
+    /// <summary>Volumen de los efectos de sonido elegido por el jugador (0 a 1).</summary>
+    public static float SfxSetting
+    {
+        get
+        {
+            if (_sfxSetting < 0f) _sfxSetting = Mathf.Clamp01(PlayerPrefs.GetFloat(SfxPrefKey, 1f));
+            return _sfxSetting;
+        }
+        set
+        {
+            _sfxSetting = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(SfxPrefKey, _sfxSetting);
+        }
+    }
+
+    public static void SaveSettings()
+    {
+        PlayerPrefs.Save();
+    }
+
     private static GameAudio _instance;
     private static bool _hooked;
 
@@ -146,7 +186,9 @@ public class GameAudio : MonoBehaviour
         if (_music == null) return;
 
         // Con el tiempo detenido (pausa o pantalla final) la música baja para que se oiga el resto
-        float target = MusicVolume * (Time.timeScale <= 0f ? MusicDuckedFactor : 1f);
+        // (en el menú principal no baja: ahí es lo único que suena)
+        bool ducked = Time.timeScale <= 0f && !MainMenu.IsShowing;
+        float target = MusicVolume * MusicSetting * (ducked ? MusicDuckedFactor : 1f);
         _music.volume = Mathf.MoveTowards(_music.volume, target, MusicFadeSpeed * Time.unscaledDeltaTime);
     }
 
@@ -247,7 +289,7 @@ public class GameAudio : MonoBehaviour
         AudioClip clip = variants[variants.Length == 1 ? 0 : Random.Range(0, variants.Length)];
         AudioSource source = FreeSource();
         source.clip = clip;
-        source.volume = Mathf.Clamp01(BaseVolume[(int)sfx] * volume);
+        source.volume = Mathf.Clamp01(BaseVolume[(int)sfx] * volume * SfxSetting);
         source.pitch = pitch;
         source.Play();
     }

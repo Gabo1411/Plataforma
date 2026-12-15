@@ -84,6 +84,8 @@ public class EndScreenView : MonoBehaviour
     private const float StatsY = -92f;
     private const float ButtonY = -178f;
     private const float GridY = 36f;
+    private const float QuitWidth = 170f;
+    private const float QuitX = Margin + 300f + 16f;   // a la derecha del botón de jugar de nuevo
 
     private Image _background;
     private CanvasGroup _group;
@@ -96,6 +98,9 @@ public class EndScreenView : MonoBehaviour
     private CanvasGroup _plateGroup;
     private Image _buttonImage;
     private RectTransform _buttonInlay;
+    private RectTransform _quitRt;
+    private CanvasGroup _quitGroup;
+    private Image _quitInlay;
     private readonly List<Image> _hearts = new List<Image>();
     private readonly List<Tile> _tiles = new List<Tile>();
     private TMP_FontAsset _font;
@@ -211,6 +216,15 @@ public class EndScreenView : MonoBehaviour
             _buttonGroup = restart.GetComponent<CanvasGroup>();
             if (_buttonGroup == null) _buttonGroup = restart.gameObject.AddComponent<CanvasGroup>();
             restart.transform.SetAsLastSibling();
+
+            // Salir del juego, al lado del botón de reiniciar
+            Button quit = UIControls.StoneButton("Salir", root, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(QuitWidth, 62f),
+                new Color(1f, 1f, 1f, 0.45f));
+            quit.onClick.AddListener(AppExit.Quit);
+            _quitRt = quit.GetComponent<RectTransform>();
+            PlaceLeft(_quitRt, new Vector2(QuitX, ButtonY), new Vector2(QuitWidth, 62f), 0.5f);
+            _quitInlay = _quitRt.Find("Filete").GetComponent<Image>();
+            _quitGroup = quit.gameObject.AddComponent<CanvasGroup>();
         }
     }
 
@@ -255,6 +269,11 @@ public class EndScreenView : MonoBehaviour
         {
             Color a = _palette.accent;
             _buttonInlay.GetComponent<Image>().color = new Color(a.r, a.g, a.b, 0.85f);
+        }
+        if (_quitInlay != null)
+        {
+            Color a = _palette.title;   // un filete más apagado que el del botón principal
+            _quitInlay.color = new Color(a.r, a.g, a.b, 0.4f);
         }
 
         BuildStats(seconds);
@@ -418,6 +437,11 @@ public class EndScreenView : MonoBehaviour
             float bp = EaseOutCubic(P(1.1f, 0.4f));
             _buttonGroup.alpha = bp;
             _buttonRt.anchoredPosition = new Vector2(Margin, ButtonY - 14f * (1f - bp));
+            if (_quitRt != null)
+            {
+                _quitGroup.alpha = bp;
+                _quitRt.anchoredPosition = new Vector2(QuitX, ButtonY - 14f * (1f - bp));
+            }
         }
 
         // Tablero

@@ -52,6 +52,7 @@ public class UIManager : MonoBehaviour
 
     private AbilityHud _hud;
     private PauseMenu _pause;
+    private MainMenu _mainMenu;
     private EndScreenView _winScreen;
     private EndScreenView _loseScreen;
 
@@ -92,6 +93,7 @@ public class UIManager : MonoBehaviour
         BuildAbilityHud();
         BuildMonolithMessages();
         BuildPauseMenu();
+        BuildMainMenu();
         _winScreen = EndScreenView.Build(winPanel, winMessageText, winRestartButton, Font);
         _loseScreen = EndScreenView.Build(losePanel, loseMessageText, loseRestartButton, Font);
 
@@ -158,6 +160,23 @@ public class UIManager : MonoBehaviour
     {
         if (coinsText == null) return;
         _pause = PauseMenu.Build(coinsText.transform.parent);
+    }
+
+    /// <summary>Menú principal al iniciar: por encima de todo, con el HUD oculto mientras está abierto.</summary>
+    private void BuildMainMenu()
+    {
+        if (coinsText == null) return;
+        _mainMenu = MainMenu.Build(coinsText.transform.parent, SetHudVisible);
+    }
+
+    private void SetHudVisible(bool visible)
+    {
+        if (_hud != null) _hud.gameObject.SetActive(visible);
+        if (_banner != null) _banner.gameObject.SetActive(visible);
+        if (_prompt != null) _prompt.gameObject.SetActive(visible);
+        if (_coinPlate != null) _coinPlate.gameObject.SetActive(visible);
+        if (_heartsPlate != null) _heartsPlate.gameObject.SetActive(visible);
+        if (coinsText != null) coinsText.gameObject.SetActive(visible);
     }
 
     private void ShowRunesActivatedMessage()

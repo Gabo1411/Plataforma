@@ -205,6 +205,7 @@ public class GameManager : MonoBehaviour
     public void RestartLevel()
     {
         Time.timeScale = 1f;
+        MainMenu.SkipNext = true;   // al reiniciar no se vuelve a mostrar el menú principal
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 }

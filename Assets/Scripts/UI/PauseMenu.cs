@@ -180,7 +180,7 @@ public class PauseMenu : MonoBehaviour
 
         if (_open && !playing) Close();   // una pantalla final tiene prioridad
 
-        if (playing && Input.GetKeyDown(KeyCode.P))
+        if (playing && !MainMenu.IsShowing && Input.GetKeyDown(KeyCode.P))
         {
             if (_open) Close();
             else Open();
