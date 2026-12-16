@@ -326,7 +326,7 @@ public class MainMenu : MonoBehaviour
             new[] { "Dash", "Ctrl", "o", "C", "o", "Shift" },
             new[] { "Invertir gravedad", "E", "o", "Clic derecho" },
             new[] { "Interactuar", "F" },
-            new[] { "Pausa", "P" }
+            new[] { "Pausa", "P", "o", "Esc" }
         };
 
         float y = h * 0.5f - 138f;

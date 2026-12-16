@@ -199,6 +199,14 @@ public class GameManager : MonoBehaviour
         OnGameLost?.Invoke();
     }
 
+    /// <summary>Vuelve al menú principal: recarga el nivel desde cero y deja el menú abierto.</summary>
+    public void GoToMainMenu()
+    {
+        Time.timeScale = 1f;
+        MainMenu.SkipNext = false;   // al cargar la escena se muestra el menú principal
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
     /// <summary>
     /// Reinicia el nivel actual desde cero (todas las vidas, monedas, etc.)
     /// </summary>

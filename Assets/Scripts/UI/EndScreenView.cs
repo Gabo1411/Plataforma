@@ -84,6 +84,7 @@ public class EndScreenView : MonoBehaviour
     private const float StatsY = -92f;
     private const float ButtonY = -178f;
     private const float GridY = 36f;
+    private const float MenuY = ButtonY - 76f;        // segunda fila de botones
     private const float QuitWidth = 170f;
     private const float QuitX = Margin + 300f + 16f;   // a la derecha del botón de jugar de nuevo
 
@@ -101,6 +102,9 @@ public class EndScreenView : MonoBehaviour
     private RectTransform _quitRt;
     private CanvasGroup _quitGroup;
     private Image _quitInlay;
+    private RectTransform _menuRt;
+    private CanvasGroup _menuGroup;
+    private Image _menuInlay;
     private readonly List<Image> _hearts = new List<Image>();
     private readonly List<Tile> _tiles = new List<Tile>();
     private TMP_FontAsset _font;
@@ -225,6 +229,18 @@ public class EndScreenView : MonoBehaviour
             PlaceLeft(_quitRt, new Vector2(QuitX, ButtonY), new Vector2(QuitWidth, 62f), 0.5f);
             _quitInlay = _quitRt.Find("Filete").GetComponent<Image>();
             _quitGroup = quit.gameObject.AddComponent<CanvasGroup>();
+
+            // Volver al menú principal, en una segunda fila bajo "Jugar de nuevo"
+            Button menu = UIControls.StoneButton("Menú principal", root, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(300f, 62f),
+                new Color(1f, 1f, 1f, 0.45f));
+            menu.onClick.AddListener(() =>
+            {
+                if (GameManager.Instance != null) GameManager.Instance.GoToMainMenu();
+            });
+            _menuRt = menu.GetComponent<RectTransform>();
+            PlaceLeft(_menuRt, new Vector2(Margin, MenuY), new Vector2(300f, 62f), 0.5f);
+            _menuInlay = _menuRt.Find("Filete").GetComponent<Image>();
+            _menuGroup = menu.gameObject.AddComponent<CanvasGroup>();
         }
     }
 
@@ -274,6 +290,11 @@ public class EndScreenView : MonoBehaviour
         {
             Color a = _palette.title;   // un filete más apagado que el del botón principal
             _quitInlay.color = new Color(a.r, a.g, a.b, 0.4f);
+        }
+        if (_menuInlay != null)
+        {
+            Color a = _palette.title;
+            _menuInlay.color = new Color(a.r, a.g, a.b, 0.4f);
         }
 
         BuildStats(seconds);
@@ -441,6 +462,11 @@ public class EndScreenView : MonoBehaviour
             {
                 _quitGroup.alpha = bp;
                 _quitRt.anchoredPosition = new Vector2(QuitX, ButtonY - 14f * (1f - bp));
+            }
+            if (_menuRt != null)
+            {
+                _menuGroup.alpha = bp;
+                _menuRt.anchoredPosition = new Vector2(Margin, MenuY - 14f * (1f - bp));
             }
         }
 

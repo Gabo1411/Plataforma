@@ -89,10 +89,16 @@ public class PauseMenu : MonoBehaviour
         BuildSwitch(_panelRt, new Vector2(PanelWidth * 0.5f - 40f - SwitchWidth * 0.5f, 44f));
 
         // Botón continuar
-        _continueButton = BuildButton(_panelRt, "Continuar", new Vector2(0f, -112f), new Vector2(260f, 56f));
+        _continueButton = BuildButton(_panelRt, "Continuar", new Vector2(-140f, -112f), new Vector2(250f, 56f));
         _continueButton.onClick.AddListener(Close);
 
-        TMP_Text footer = UIFactory.CreateText("Pista", _panelRt, UITheme.Font, "P para continuar", 20f, UITheme.IvoryDim, mid,
+        Button menuButton = BuildButton(_panelRt, "Menú principal", new Vector2(140f, -112f), new Vector2(250f, 56f));
+        menuButton.onClick.AddListener(() =>
+        {
+            if (GameManager.Instance != null) GameManager.Instance.GoToMainMenu();
+        });
+
+        TMP_Text footer = UIFactory.CreateText("Pista", _panelRt, UITheme.Font, "P o Esc para continuar", 20f, UITheme.IvoryDim, mid,
             new Vector2(0f, -164f), new Vector2(PanelWidth - 80f, 28f));
         UITheme.Style(footer, 20f, new Color(UITheme.Ivory.r, UITheme.Ivory.g, UITheme.Ivory.b, 0.45f), 2f);
     }
@@ -180,7 +186,7 @@ public class PauseMenu : MonoBehaviour
 
         if (_open && !playing) Close();   // una pantalla final tiene prioridad
 
-        if (playing && !MainMenu.IsShowing && Input.GetKeyDown(KeyCode.P))
+        if (playing && !MainMenu.IsShowing && (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape)))
         {
             if (_open) Close();
             else Open();
